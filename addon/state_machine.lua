@@ -49,6 +49,7 @@ function M.new()
         attack_on = false,
         bandolier = nil,     -- the set SwarmFarm last switched to
         emergency_hp = nil,
+        singing = nil,       -- the song still playing after its cast bar (lib/world.lua), from the last tick
         pulls = 0,           -- fights finished this session
         preview = nil,       -- dry run: what it would pull next
         status = "Stopped",
@@ -114,7 +115,9 @@ function M.stop(F, act, now, reason)
     if act then
         act:nav_stop()
         if F.attack_on then act:attack(false) end
-        combat.stop_melody(F.E, act)
+        -- A melody, or a song SwarmFarm sang that still plays, stops too.
+        if F.E.melody or (F.E.sang and F.singing) then act:stop_song() end
+        F.E.melody = nil
     end
     F.attack_on = false
     F.pull = nil
@@ -219,9 +222,10 @@ H[S.PULL] = function(F, w, P, act, now)
     if F.fresh then
         F.fresh = false
         F.pull, F.last_scan = nil, -1e12
-        if P.pull.melody ~= "" and F.E.melody ~= P.pull.melody then
-            if act:melody(P.pull.melody) then F.E.melody = P.pull.melody end
-        end
+    end
+    -- The pull melody, again whenever a cast (the pull action) ended it.
+    if P.pull.melody ~= "" and F.E.melody ~= P.pull.melody and not w.me.casting then
+        combat.start_melody(F.E, P.pull.melody, w, act)
     end
     local n = #w.haters
     if n >= P.pull.target_count then
@@ -333,6 +337,12 @@ H[S.LOOT] = function(F, w, P, act, now)
             F.attack_on = false
         end
         swap(F, act, P.bandolier.idle)
+        -- A burn song that still plays would keep hitting (and pulling) whatever comes near; a buff song
+        -- plays on.
+        if F.E.sang and w.me.singing and not combat.is_buff(P.buffs, w.me.singing) then
+            act:stop_song()
+            F.E.melody = nil
+        end
     end
     F.status = "Waiting for the loot"
     if #w.haters > 0 then return enter(F, S.BURN, now, "more mobs came") end
@@ -411,6 +421,7 @@ H[S.IDLE] = function() end
 -- ------------------------------------------------------------------ the tick
 
 function M.tick(F, w, P, act, now)
+    F.singing = w.in_game and w.me.singing or nil
     if not F.running then return end
     if not w.in_game then return M.stop(F, act, now, "left the game") end
     if w.me.dead then return M.stop(F, act, now, "you died") end

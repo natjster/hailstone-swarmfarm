@@ -92,4 +92,76 @@ function M.buffs(T)
     T.eq(combat.next_buff(E, { b }, w, 0.3, 10000), nil)
 end
 
+-- A song still playing after its bar (w.me.singing) went off already: it does not hold anything back,
+-- and casting over it stops it first (a lone /cast would only stop the song).
+function M.a_playing_song_is_not_a_cast(T)
+    local E, w = combat.new(), fakes.world()
+    fakes.on_me(w, { { 1 } })
+    w.me.singing = "Denon's Desperate Dirge"
+    w.gems["Denon's Desperate Dirge"] = 3
+    local e = entry({ kind = "song", name = "Denon's Desperate Dirge" })
+    T.eq(combat.blocker(E, e, "burn", w, 0, 0), nil)
+    local a, sent = fakes.act()
+    combat.fire(E, e, w, a, 0)
+    T.eq(sent[1], "/stopsong")
+    T.eq(sent[2], "/cast 3")
+    T.yes(E.sang)
+end
+
+function M.no_stopsong_when_no_song_plays(T)
+    local E, w = combat.new(), fakes.world()
+    w.gems["Denon's Desperate Dirge"] = 3
+    local a, sent = fakes.act()
+    combat.fire(E, entry({ kind = "song", name = "Denon's Desperate Dirge" }), w, a, 0)
+    T.eq(#sent, 1)
+    T.eq(sent[1], "/cast 3")
+end
+
+function M.aa_leaves_the_song_playing(T)
+    local E, w = combat.new(), fakes.world()
+    w.me.singing = "Denon's Desperate Dirge"
+    local a, sent, used = fakes.act()
+    combat.fire(E, entry({ kind = "aa", name = "Doppelganger" }), w, a, 0)
+    T.eq(#sent, 0)
+    T.eq(used[1], "aa:Doppelganger")
+end
+
+function M.clicky_over_a_playing_song(T)
+    local E, w = combat.new(), fakes.world()
+    w.me.singing = "Denon's Desperate Dirge"
+    w.items["Shadowsong Cloak"] = { slot = 6 }
+    local a, sent = fakes.act()
+    combat.fire(E, entry({ kind = "item", name = "Shadowsong Cloak" }), w, a, 0)
+    T.eq(sent[1], "/stopsong")
+    T.eq(sent[2], "/useitem 6")
+end
+
+function M.melody_over_a_playing_song(T)
+    local E, w = combat.new(), fakes.world()
+    w.me.singing = "Selo's Accelerating Chorus"
+    local a, sent = fakes.act()
+    T.yes(combat.start_melody(E, "1 2", w, a))
+    T.eq(sent[1], "/stopsong")
+    T.eq(sent[2], "/melody 1 2")
+    T.eq(E.melody, "1 2")
+end
+
+function M.a_cast_over_a_melody_ends_it(T)
+    local E, w = combat.new(), fakes.world()
+    E.melody = "1 2"
+    w.me.singing = "Selo's Accelerating Chorus"
+    w.gems.Fireball = 5
+    local a = fakes.act()
+    combat.fire(E, entry({ kind = "spell", name = "Fireball" }), w, a, 0)
+    T.eq(E.melody, nil, "the melody is known to be over")
+end
+
+function M.is_buff(T)
+    local buffs = { config.buff({ kind = "song", name = "Selo's Accelerating Chorus" }),
+        config.buff({ kind = "item", name = "Cloak", buff = "Shadow Shield" }) }
+    T.yes(combat.is_buff(buffs, "selo's accelerating chorus"))
+    T.yes(combat.is_buff(buffs, "Shadow Shield"))
+    T.no(combat.is_buff(buffs, "Denon's Desperate Dirge"))
+end
+
 return M

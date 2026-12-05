@@ -259,6 +259,7 @@ end
 local function update_text(w)
     local F, P, t = app.F, app.P, app.text
     t.state = "State: " .. F.state .. (F.dry_run and F.running and " (dry run)" or "")
+        .. (F.singing and ("   - song playing: " .. F.singing) or "")
     t.pack = string.format("On me: %d of %d   (burn at once above %d)", #w.haters, P.pull.target_count, P.pull.hard_cap)
     if F.camp then
         local dx, dy = w.me.x - F.camp.x, w.me.y - F.camp.y

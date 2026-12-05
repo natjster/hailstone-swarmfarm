@@ -149,6 +149,28 @@ function M.gem_names()
     return out
 end
 
+-- ------------------------------------------------------------------ casting and singing
+-- A bard song that keeps playing after its cast bar stays the client's current cast until /stopsong
+-- (or another song): Me.Casting keeps naming it and every gem reads not ready. So "casting" here means
+-- the cast bar is running; once the bar has been over for SONG_GRACE_MS and the same spell is still the
+-- cast, it is a song still playing ("singing"): it already went off, and a new cast needs /stopsong
+-- first (a lone /cast while a song plays only stops the song).
+
+M.SONG_GRACE_MS = 1500
+local bar = { name = nil, ended_at = nil }
+
+-- casting, singing: whether a cast bar runs; the song still playing after its bar, or nil.
+function M.cast_state(name, left_ms, now)
+    if not name then
+        bar.name, bar.ended_at = nil, nil
+        return false, nil
+    end
+    if name ~= bar.name or left_ms > 0 then bar.name, bar.ended_at = name, nil end
+    if left_ms <= 0 then bar.ended_at = bar.ended_at or now end
+    if bar.ended_at and now - bar.ended_at >= M.SONG_GRACE_MS then return false, name end
+    return true, nil
+end
+
 -- ------------------------------------------------------------------ the snapshot
 
 function M.read()
@@ -160,6 +182,7 @@ function M.read()
         w.me = { hp = 100, mana = 100, endurance = 100, x = 0, y = 0, z = 0 }
         w.haters = {}
         w.zone = ""
+        M.cast_state(nil)
         function w.alive() return false end
         return w
     end
@@ -174,12 +197,14 @@ function M.read()
         mana = max_mana > 0 and num(me.PctMana(), 100) or 100, -- no mana: never a reason to rest
         endurance = num(me.PctEndurance(), 100),
         dead = me.Dead() == true,
-        casting = me.Casting() ~= nil,
         sitting = me.Sitting() == true,
         moving = me.Moving() == true,
         free_slots = num(me.FreeInventory(), 99),
         coin = num(me.Cash(), 0) + num(me.CashBank(), 0),
     }
+    local cast_name = me.Casting()
+    w.me.casting, w.me.singing = M.cast_state(type(cast_name) == "string" and cast_name or nil,
+        num(me.CastTimeLeft(), 0), now)
     w.target_id = num(TLO.Target.ID(), 0)
     local pet = me.Pet
     w.pet_id = pet and pet() and num(pet.ID(), 0) or 0
@@ -251,6 +276,12 @@ function M.read()
         if kind == "spell" or kind == "song" then
             local gem = (e.gem or 0) > 0 and e.gem or w.gem_of(e.name)
             if not gem then return false, "not memorized" end
+            if w.me.singing then
+                -- Every gem reads not ready while a song plays on: the gem's own timer tells.
+                local left = num(me.GemTimer(gem)(), 0)
+                if left > 0 then return false, string.format("ready in %ds", math.ceil(left / 1000)) end
+                return true
+            end
             if me.SpellReady(gem)() ~= true then return false, "not ready" end
             return true
         elseif kind == "aa" then

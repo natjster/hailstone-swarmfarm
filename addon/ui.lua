@@ -301,6 +301,8 @@ function M:rotation_tab()
     self:slider_float("Gap between actions (s)", b, "action_gap", 0.1, 5)
     help("Entries fire top to bottom: the first one that is ready and whose conditions hold fires. "
         .. "Pre-burn fires while the pack bunches up, Emergency below the emergency health line.")
+    help("Bard songs: a song that keeps playing counts as gone off once its cast bar ends. To cast again, "
+        .. "SwarmFarm stops it first (/stopsong). To let a song play on longer, give it a wait before firing again.")
     if #P.rotation < C.MAX_ENTRIES and ui.Button("Add an entry") then
         P.rotation[#P.rotation + 1] = config.entry_defaults()
         self:edited()

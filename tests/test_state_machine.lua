@@ -224,4 +224,83 @@ function M.events_are_numbered(T)
     T.eq(last.seq, r.F.seq)
 end
 
+function M.burn_song_stops_after_the_fight(T)
+    local r = rig()
+    r.step()
+    fakes.on_me(r.w, { { 1 }, { 2 } })
+    T.yes(r.run_until(S.BURN, 5000))
+    r.F.E.sang = true
+    r.w.me.singing = "Denon's Desperate Dirge"
+    r.w.haters = {}
+    T.yes(r.run_until(S.LOOT, 3000))
+    r.step() -- LOOT's first tick
+    T.yes(fakes.sent(r.sent, "/stopsong"), "a burn song still playing is stopped")
+end
+
+function M.buff_song_plays_on_after_the_fight(T)
+    local r = rig()
+    r.P.buffs = { config.buff({ kind = "song", name = "Selo's Accelerating Chorus" }) }
+    r.w.buffs["Selo's Accelerating Chorus"] = true
+    r.step()
+    fakes.on_me(r.w, { { 1 }, { 2 } })
+    T.yes(r.run_until(S.BURN, 5000))
+    r.F.E.sang = true
+    r.w.me.singing = "Selo's Accelerating Chorus"
+    r.w.haters = {}
+    T.yes(r.run_until(S.LOOT, 3000))
+    r.step() -- LOOT's first tick
+    T.eq(r.F.state, S.LOOT)
+    T.no(fakes.sent(r.sent, "/stopsong"))
+end
+
+function M.stop_ends_a_song_swarmfarm_sang(T)
+    local r = rig()
+    r.step()
+    r.F.E.sang = true
+    r.w.me.singing = "Denon's Desperate Dirge"
+    r.step()
+    SM.stop(r.F, r.act, r.now, nil)
+    T.yes(fakes.sent(r.sent, "/stopsong"))
+end
+
+function M.stop_leaves_the_players_own_song(T)
+    local r = rig()
+    r.w.me.singing = "Selo's Accelerating Chorus"
+    r.step()
+    SM.stop(r.F, r.act, r.now, nil)
+    T.no(fakes.sent(r.sent, "/stopsong"))
+end
+
+function M.pull_melody_comes_back_after_a_cast_ends_it(T)
+    local r = rig(profile({ pull = { target_count = 5, melody = "1 2 3" } }))
+    r.w.cands = { { id = 10, name = "a far bat", dist = 200 } }
+    r.w.mobs[10] = { dist = 200, alive = true }
+    r.w.nav_active = true
+    local function melodies()
+        local n = 0
+        for _, l in ipairs(r.sent) do if l == "/melody 1 2 3" then n = n + 1 end end
+        return n
+    end
+    r.step()
+    r.step()
+    T.eq(r.F.state, S.PULL)
+    T.eq(melodies(), 1)
+    r.step()
+    T.eq(melodies(), 1, "not sent again while it plays")
+    r.F.E.melody = nil -- a cast (the pull action) ended it
+    r.step()
+    T.eq(melodies(), 2)
+end
+
+function M.casting_bar_holds_prep_but_a_playing_song_does_not(T)
+    local r = rig()
+    r.w.me.singing = "Denon's Desperate Dirge"
+    r.step()
+    T.eq(r.F.state, S.PULL, "a song still playing is not a cast to wait for")
+    local r2 = rig()
+    r2.w.me.casting = true
+    r2.step()
+    T.eq(r2.F.state, S.PREP)
+end
+
 return M

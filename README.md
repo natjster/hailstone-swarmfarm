@@ -21,6 +21,7 @@ Then type `/swarmfarm`, or open it from the Hailstone menu.
 
 1. Pick a profile at the top of the window. **DDD-Swarm** is a sample for a bard-style AE burn with Denon's Desperate Dirge; **Default** is empty. Entries your character does not have are skipped.
 2. On **Kill Rotation**, add what kills the pack: spells, songs, AAs, disciplines, clickies or a melody. Each entry fires only when its conditions hold (mobs on you, your health, mana, endurance, its own recast).
+   Bard songs that keep playing after their cast bar (like Denon's Desperate Dirge) count as gone off once the bar ends; to sing again, or to cast anything else, SwarmFarm stops the song first (`/stopsong`). Give a song a wait before firing again to let it play on longer. When the pack is dead, a burn song still playing is stopped, so it does not pull mobs on its own; buff songs play on.
 3. On **Pull**, set **Mobs to gather** and how far to look.
 4. Press **Dry run** first: it shows which mob it would pull, and sends nothing.
 5. Stand where you want to farm and press **Start here**.
