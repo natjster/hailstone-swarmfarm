@@ -1,0 +1,282 @@
+-- SwarmFarm: the world as one tick sees it, read from the client (mq.TLO and the hailstone module) into
+-- plain tables for the pure parts (state_machine.lua, combat_engine.lua, telemetry.lua). Lookups that are
+-- not always needed (a spawn by id, readiness, an item, the next mobs to pull) are functions, read when
+-- asked and kept for the tick.
+--
+-- Read only: nothing here sends a command or writes anything. Only the game is read: no file, no folder,
+-- no other program.
+
+local mq = require("mq")
+local hs = require("hailstone")
+local C = require("constants")
+
+local M = {}
+
+local function num(v, default)
+    return tonumber(v) or default
+end
+
+-- Someone's pet, a swarm pet among them: Type "Pet", the surname "<owner>'s Pet", or a name such as
+-- "<owner>`s Animated Corpse" when a player of that name is in the zone.
+local function owned(sp)
+    local TLO = mq.TLO
+    if sp.Type() == "Pet" then return true end
+    local surname = (sp.Surname() or ""):lower()
+    if surname:find("['`]s pet$") then return true end
+    local owner = (sp.CleanName() or sp.Name() or ""):match("^(%a+)[`']s[ _]")
+    return owner ~= nil and TLO.Spawn("pc =" .. owner)() ~= nil
+end
+M.owned = owned
+
+local function dead(sp)
+    return sp.Dead() == true or sp.Type() == "Corpse"
+end
+
+-- A live mob, or false: it is gone, dead, or a player.
+function M.alive(id)
+    local TLO = mq.TLO
+    if not id or id == 0 then return false end
+    local sp = TLO.Spawn("id " .. id)
+    if not sp() then return false end
+    local kind = sp.Type()
+    return not dead(sp) and kind ~= "PC"
+end
+
+-- The mobs on me: the extended target list's auto-hater slots (type 1) holding a live spawn,
+-- nearest first.
+local function read_haters()
+    local TLO = mq.TLO
+    local out = {}
+    local p = hs.player()
+    local slots = num(p and p.xtarget_slots, 0)
+    for i = 1, slots do
+        local x = hs.xtarget(i)
+        local id = x and x.type == 1 and num(x.spawn_id, 0) or 0
+        if id ~= 0 then
+            local sp = TLO.Spawn("id " .. id)
+            if sp() and not dead(sp) and sp.Type() ~= "PC" then
+                out[#out + 1] = {
+                    id = id,
+                    name = sp.CleanName() or "?",
+                    x = num(sp.X(), 0), y = num(sp.Y(), 0), z = num(sp.Z(), 0),
+                    dist = num(sp.Distance3D(), 9999),
+                }
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.dist < b.dist end)
+    return out
+end
+
+-- ------------------------------------------------------------------ clickies
+-- /useitem's slots: 0..22 worn, 23..32 the general slots (a bag's items by their place in it, from 0).
+local GENERAL_FIRST, GENERAL_LAST = 23, 32
+
+local function carried(fn)
+    for slot = 0, GENERAL_LAST do
+        local it = hs.item(slot)
+        if it then
+            if fn(it, slot, nil) then return end
+            if slot >= GENERAL_FIRST and num(it.bag_slots, 0) > 0 then
+                for sub = 0, it.bag_slots - 1 do
+                    local b = hs.item(slot, sub)
+                    if b and fn(b, slot, sub) then return end
+                end
+            end
+        end
+    end
+end
+
+-- Where each clicky was found last (by lower-case name), and when one was last looked for and missed:
+-- a search reads every slot, so a missing item is looked for at most every 2 seconds.
+local item_at, item_missed = {}, {}
+
+local function click_info(it, slot, sub)
+    return { name = it.name, slot = slot, sub = sub, ready_in = num(it.click_ready_in, 0),
+        charges = num(it.charges, 0), max_charges = num(it.click_max_charges, -1) }
+end
+
+local function find_item(name, now)
+    local key = name:lower()
+    local at = item_at[key]
+    if at then
+        local it = hs.item(at[1], at[2])
+        if it and (it.name or ""):lower() == key and num(it.click_spell, 0) > 0 then
+            return click_info(it, at[1], at[2])
+        end
+        item_at[key] = nil
+    end
+    if item_missed[key] and now - item_missed[key] < 2000 then return nil end
+    local found
+    carried(function(it, slot, sub)
+        if num(it.click_spell, 0) > 0 and (it.name or ""):lower() == key then
+            found = click_info(it, slot, sub)
+            return true
+        end
+    end)
+    if found then
+        item_at[key], item_missed[key] = { found.slot, found.sub }, nil
+    else
+        item_missed[key] = now
+    end
+    return found
+end
+
+-- The names of the clickies I carry, for the rotation editor's picker.
+function M.clicky_names()
+    local seen, out = {}, {}
+    carried(function(it)
+        local n = it.name or ""
+        if num(it.click_spell, 0) > 0 and n ~= "" and not seen[n] then
+            seen[n] = true
+            out[#out + 1] = n
+        end
+    end)
+    table.sort(out)
+    return out
+end
+
+-- The spell names in my gems, for the editor's picker: {gem, name}.
+function M.gem_names()
+    local TLO = mq.TLO
+    local out = {}
+    local n = num(TLO.Me.NumGems(), 8)
+    for g = 1, math.min(n, 14) do
+        local s = TLO.Me.Gem(g)
+        local name = s and s() and s.Name() or nil
+        if name and name ~= "" then out[#out + 1] = { gem = g, name = name } end
+    end
+    return out
+end
+
+-- ------------------------------------------------------------------ the snapshot
+
+function M.read()
+    local TLO = mq.TLO
+    local now = mq.gettime()
+    local w = { now = now }
+    w.in_game = TLO.EverQuest.GameState() == "INGAME" and TLO.Me() ~= nil
+    if not w.in_game then
+        w.me = { hp = 100, mana = 100, endurance = 100, x = 0, y = 0, z = 0 }
+        w.haters = {}
+        w.zone = ""
+        function w.alive() return false end
+        return w
+    end
+    local me = TLO.Me
+    w.zone = TLO.Zone.ShortName() or ""
+    w.haters = read_haters()
+    local max_mana = num(me.MaxMana(), 0)
+    w.me = {
+        id = num(me.ID(), 0),
+        x = num(me.X(), 0), y = num(me.Y(), 0), z = num(me.Z(), 0),
+        hp = num(me.PctHPs(), 100),
+        mana = max_mana > 0 and num(me.PctMana(), 100) or 100, -- no mana: never a reason to rest
+        endurance = num(me.PctEndurance(), 100),
+        dead = me.Dead() == true,
+        casting = me.Casting() ~= nil,
+        sitting = me.Sitting() == true,
+        moving = me.Moving() == true,
+        free_slots = num(me.FreeInventory(), 99),
+        coin = num(me.Cash(), 0) + num(me.CashBank(), 0),
+    }
+    w.target_id = num(TLO.Target.ID(), 0)
+    local pet = me.Pet
+    w.pet_id = pet and pet() and num(pet.ID(), 0) or 0
+    w.nav_active = TLO.Navigation.Active() == true
+
+    w.alive = M.alive
+
+    -- The mob being pulled, as the pull sees it: {dist, alive}, or nil when it is gone.
+    local mobs = {}
+    function w.mob(id)
+        if mobs[id] == nil then
+            local sp = TLO.Spawn("id " .. id)
+            if sp() then
+                mobs[id] = { dist = num(sp.Distance3D(), 9999), alive = not dead(sp) and sp.Type() ~= "PC" }
+            else
+                mobs[id] = false
+            end
+        end
+        return mobs[id] or nil
+    end
+
+    -- The nearest live NPCs that may be pulled, nearest (to me) first: within the radius of `around`
+    -- (the start point) or of me, within the height band, targetable, and with no other player near
+    -- when that is switched on. nav_pull.lua applies the rest of the rules.
+    function w.candidates(pp, around)
+        local parts = { "npc targetable" }
+        if around then
+            parts[#parts + 1] = string.format("loc %.1f %.1f %.1f", around.x, around.y, around.z ~= 0 and around.z or 0.1)
+        end
+        parts[#parts + 1] = string.format("radius %d zradius %d", pp.radius, pp.zradius)
+        if pp.skip_near_players then parts[#parts + 1] = string.format("nopcnear %d", pp.player_radius) end
+        local search = table.concat(parts, " ")
+        local out = {}
+        for i = 1, C.MAX_CANDIDATES do
+            local sp = TLO.NearestSpawn(i .. "," .. search)
+            if not sp or not sp() then break end
+            -- Body type 11 is EQEmu's "no target" (portal and trigger NPCs).
+            if not dead(sp) and num(sp.BodyType(), 0) ~= 11 then
+                out[#out + 1] = {
+                    id = num(sp.ID(), 0),
+                    name = sp.CleanName() or "?",
+                    level = num(sp.Level(), 0),
+                    named = sp.Named() == true,
+                    owned = owned(sp),
+                    dist = num(sp.Distance3D(), 9999),
+                }
+            end
+        end
+        return out
+    end
+
+    local gems = {}
+    function w.gem_of(name)
+        if not name or name == "" then return nil end
+        if gems[name] == nil then gems[name] = num(me.Gem(name)(), false) end
+        return gems[name] or nil
+    end
+
+    local items = {}
+    function w.item(name)
+        if not name or name == "" then return nil end
+        if items[name] == nil then items[name] = find_item(name, now) or false end
+        return items[name] or nil
+    end
+
+    -- Whether `e` (a rotation entry or buff) is ready, and why not.
+    function w.ready(e)
+        local kind = e.kind
+        if kind == "spell" or kind == "song" then
+            local gem = (e.gem or 0) > 0 and e.gem or w.gem_of(e.name)
+            if not gem then return false, "not memorized" end
+            if me.SpellReady(gem)() ~= true then return false, "not ready" end
+            return true
+        elseif kind == "aa" then
+            if me.AltAbilityReady(e.name)() ~= true then return false, "not ready" end
+            return true
+        elseif kind == "disc" then
+            if me.CombatAbilityReady(e.name)() ~= true then return false, "not ready" end
+            return true
+        elseif kind == "item" then
+            local it = w.item(e.name)
+            if not it then return false, "not carried" end
+            if it.ready_in > 0 then return false, "ready in " .. it.ready_in .. "s" end
+            if it.max_charges > 0 and it.charges == 0 then return false, "no charges" end
+            return true
+        elseif kind == "melody" then
+            return true
+        end
+        return false, "unknown kind"
+    end
+
+    function w.has_buff(name)
+        if not name or name == "" then return true end
+        return me.Buff(name)() ~= nil or me.Song(name)() ~= nil
+    end
+
+    return w
+end
+
+return M
