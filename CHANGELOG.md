@@ -18,6 +18,7 @@ A simpler window. Nothing was removed, and saved and shared profiles work as bef
   - **Burn at once above** follows Mobs to gather (a few more than the pack, half again for big packs).
   Every setting is still there one by one in the folded sections; a choice reads "Custom" once its settings were changed there.
 - **Add from what I have** on the Abilities tab, for abilities and for buffs: it lists your memorized spells and songs (it tells them apart), the AAs you own that can be activated, your disciplines and the clickies you carry, marks what is already in the list, and fills in the kind for you. The **pick...** list next to a name offers the same, by kind. **Add by name** still adds a blank one.
+- A shorter README: install, four quick-start steps, the window, and what to know. How the loop and the grab clicky work is further down.
 - New profiles rest for endurance at the same line as mana (40%, on to 85%), and burn at once above 12 instead of 15. Saved profiles keep their own numbers.
 
 ## 0.2.0

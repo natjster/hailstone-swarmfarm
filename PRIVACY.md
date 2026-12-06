@@ -32,8 +32,8 @@ It does not ask for `chat`, `events`, `packets`, `web` or `extend`.
 
 All of this stays in memory while the add-on runs:
 
-- **Your character:** health, mana, endurance, position, whether you are casting, sitting or dead, free bag slots, your memorized spells, carried clickies, AA and discipline readiness, and your buffs — to run the farming loop and fill the rotation editor's pickers.
-- **Coin (carried + banked):** only the change while farming, for the PP/hr number on the dashboard.
+- **Your character:** health, mana, endurance, position, whether you are casting, sitting or dead, free bag slots, your memorized spells (and whether each is a song), carried clickies, the AAs you own that can be activated, your disciplines, AA and discipline readiness, and your buffs — to run the farming loop and fill the Abilities tab's **Add from what I have** list.
+- **Coin (carried + banked):** only the change while farming, for the PP/hr number on the Farm tab.
 - **The mobs and players in your zone, and your extended target list:** where they are, and the mobs' names and levels — to pick the nearest mob to pull, to see what a grab clicky would hit, to hold back while another player is near, and to count what is on you. Other players' names are only compared with your group's (your group is not "another player"); they are never kept, saved or shown.
 - **Your grab clicky's spell:** its range and whether it hits around you or around a target.
 - **Your character's, your server's and your group's names:** only to take them *out* of share text and the debug log, and to work out a short code for your character (below). They are never saved or shown.
