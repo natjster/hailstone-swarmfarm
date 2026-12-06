@@ -41,6 +41,7 @@ local suites = {
     "test_json",
     "test_redact",
     "test_config",
+    "test_choices",
     "test_act",
     "test_nav_pull",
     "test_combat",

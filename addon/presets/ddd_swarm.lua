@@ -36,7 +36,7 @@ return {
         { kind = "aa", name = "Divine Aura", phase = "emergency", min_mobs = 0 },
     },
     loot = { settle_s = 3, free_slots_min = 3 },
-    recover = { sit = true, med_hp = 50, med_mana = 40, med_end = 30, resume_hp = 90, resume_mana = 85,
-        resume_end = 80, rescan_s = 20 },
+    recover = { sit = true, med_hp = 50, med_mana = 40, med_end = 40, resume_hp = 90, resume_mana = 85,
+        resume_end = 85, rescan_s = 20 },
     safety = { emergency_hp = 35, halt_on_zone_change = true },
 }

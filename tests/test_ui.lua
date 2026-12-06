@@ -163,7 +163,36 @@ function M.picking_a_grab_clicky_sets_burn_where_i_stand(T)
     T.eq(a.P.pull.grab_item, "Shadowsong Cloak")
     T.eq(a.P.gather.at, "here")
     T.eq(a.P.pull.leash, "roam")
-    T.has(w.message.text, "where you stand")
+    T.has(w.message.text, "Fight where I stand")
+end
+
+function M.farm_style_and_safety_pick_their_settings(T)
+    local a = app()
+    fakes.press["Fight where I stand"] = true
+    fakes.press["Careful"] = true
+    local w = ui_mod.new(a)
+    w:render()
+    T.eq(w.guard:error_count(), 0)
+    T.eq(a.P.pull.leash, "roam")
+    T.eq(a.P.gather.at, "here")
+    T.eq(a.P.safety.emergency_hp, 45)
+    T.yes(a.changed > 0)
+end
+
+function M.custom_settings_draw_as_custom(T)
+    local a = app()
+    a.P.gather.at = "here"         -- leash stays "camp": no farm style matches
+    a.P.safety.emergency_hp = 20   -- no safety level matches
+    a.P.recover.med_end = 10       -- mana and endurance set apart
+    local w = ui_mod.new(a)
+    w:render()
+    T.eq(w.guard:error_count(), 0)
+    T.eq(fakes.depth, 0)
+    local apart = false
+    for _, t in ipairs(fakes.texts) do
+        if t:find("set apart under Resting", 1, true) then apart = true end
+    end
+    T.yes(apart)
 end
 
 function M.draws_the_grab_clicky_lines(T)

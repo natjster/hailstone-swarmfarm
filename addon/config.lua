@@ -56,7 +56,7 @@ function M.defaults()
         notes = "",
         pull = {
             target_count = 6,          -- pull until this many mobs are on me
-            hard_cap = 15,             -- more than this on me: burn at once, wherever I am
+            hard_cap = 12,             -- more than this on me: burn at once, wherever I am (choices.cap_for)
             leash = "camp",            -- camp: look around where I pressed Start; roam: around me
             radius = 250,              -- how far it looks for mobs
             zradius = 60,              -- and how far up or down
@@ -97,8 +97,9 @@ function M.defaults()
         },
         recover = {
             sit = true,
-            med_hp = 50, med_mana = 40, med_end = 30,        -- rest when one is below
-            resume_hp = 90, resume_mana = 85, resume_end = 80, -- go on once all are back above
+            med_hp = 50, med_mana = 40, med_end = 40,        -- rest when one is below
+            resume_hp = 90, resume_mana = 85, resume_end = 85, -- go on once all are back above
+            -- (health: the Normal safety level; mana and endurance: one rest line, choices.lua)
             rescan_s = 20,             -- with no mob to pull, look again this often
         },
         safety = {

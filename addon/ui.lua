@@ -7,6 +7,7 @@
 
 local C = require("constants")
 local config = require("config")
+local choices = require("choices")
 local guard_mod = require("lib.guard")
 local introspect = require("introspect")
 local combat = require("combat_engine")
@@ -264,6 +265,14 @@ function M:pick(label, tbl, key, list, labels)
     end
 end
 
+-- A choice that stands for several settings (choices.lua): `current` may be "custom", which the
+-- list does not offer; picking an entry calls set(P, it).
+function M:choice(label, current, list, labels, set)
+    width(260)
+    local v, changed = combo(label, current, list, labels)
+    if changed and set(self.app.P, v) then self:edited() end
+end
+
 -- A game name (spell, AA, item ...): only the characters game names use.
 function M:game_name(label, tbl, key, w)
     width(w or 260)
@@ -287,13 +296,26 @@ function M:farm_tab()
     if not F.running and #P.rotation == 0 and P.burn.mode == "rotation" then self:getting_started() end
 
     ui.SeparatorText("Settings")
-    if self:slider_int("Mobs to gather", p, "target_count", 1, C.MAX_TARGET) and p.hard_cap < p.target_count then
-        p.hard_cap = p.target_count
+    width(200)
+    local n, nch = ui.SliderInt("Mobs to gather", math.floor(p.target_count), 1, C.MAX_TARGET)
+    if nch then
+        choices.set_target(P, n)
+        self:edited()
     end
     self:slider_int("How far to look", p, "radius", 20, C.MAX_RADIUS)
-    self:pick("Look for mobs##sf_leash", p, "leash", C.LEASH_MODES, C.LEASH_LABEL)
-    self:pick("Fight the pack##sf_gather", P.gather, "at", C.GATHER_AT, C.GATHER_LABEL)
+    self:choice("Farm style##sf_style", choices.style(P), choices.STYLES, choices.STYLE_LABEL, choices.set_style)
     self:grab_pick(p)
+    self:choice("Safety##sf_safety", choices.safety(P), choices.SAFETY, choices.SAFETY_LABEL, choices.set_safety)
+    help(choices.describe_safety(P))
+    local rest, together = choices.rest(P)
+    width(200)
+    local rv, rch = ui.SliderInt("Rest when mana or endurance below %", math.floor(rest), 0, 100)
+    if rch then
+        choices.set_rest(P, rv)
+        self:edited()
+    elseif not together then
+        help("Mana and endurance are set apart under Resting and looting; moving this sets both.")
+    end
     grey("Ctrl+click a slider to type a number.")
 
     if ui.CollapsingHeader("More pulling settings") then self:more_pulling(p) end
@@ -312,11 +334,11 @@ function M:farm_tab()
     if ui.CollapsingHeader("This session") then self:session() end
     if F.running then grey("Changes apply at once, while running too.") end
 
-    -- A grab clicky pulls a big pack on the way: burn it where it is, and look around me.
-    if grab_before == "" and p.grab_item ~= "" then
-        P.gather.at, p.leash = "here", "roam"
+    -- A grab clicky pulls a big pack on the way: fight it where it is, and look around me.
+    if grab_before == "" and p.grab_item ~= "" and choices.style(P) ~= "here" then
+        choices.set_style(P, "here")
         self:edited()
-        self:say("Set: fight the pack where you stand, look for mobs anywhere near you (change them under Settings).")
+        self:say("Farm style set to Fight where I stand, which suits a grab clicky. Change it under Settings if you like.")
     end
 end
 
@@ -404,6 +426,8 @@ function M:more_pulling(p)
         and p.hard_cap < p.target_count then
         p.target_count = p.hard_cap
     end
+    grey("Set for you when you change Mobs to gather.")
+    self:pick("Look for mobs##sf_leash", p, "leash", C.LEASH_MODES, C.LEASH_LABEL)
     self:slider_int("Height range (up and down)", p, "zradius", 5, 1000)
     self:check("Skip named mobs", p, "skip_named")
     self:check("Skip mobs with another player near", p, "skip_near_players")
@@ -449,6 +473,7 @@ function M:more_pulling(p)
 end
 
 function M:gathering(g)
+    self:pick("Fight the pack##sf_gather", g, "at", C.GATHER_AT, C.GATHER_LABEL)
     self:slider_float("Let them bunch up for at most (s)", g, "settle_s", 0, 60)
     self:slider_int("Close means within", g, "stack_radius", 5, 200)
     self:slider_int("Burn once this % are close", g, "stacked_pct", 0, 100)
@@ -457,10 +482,8 @@ end
 function M:resting(P)
     local r, l = P.recover, P.loot
     self:check("Sit to rest", r, "sit")
-    self:slider_int("Rest when health below %", r, "med_hp", 0, 100)
     self:slider_int("Rest when mana below %", r, "med_mana", 0, 100)
     self:slider_int("Rest when endurance below %", r, "med_end", 0, 100)
-    self:slider_int("Go on at health %", r, "resume_hp", 0, 100)
     self:slider_int("Go on at mana %", r, "resume_mana", 0, 100)
     self:slider_int("Go on at endurance %", r, "resume_end", 0, 100)
     self:slider_int("Nothing to pull: look again every (s)", r, "rescan_s", 5, 600)
@@ -472,6 +495,8 @@ end
 function M:safety(P)
     self:slider_int("Stop pulling and burn below health %", P.pull, "early_burn_hp", 0, 100)
     self:slider_int("Emergency below health % (0: off)", P.safety, "emergency_hp", 0, 95)
+    self:slider_int("Rest when health below %", P.recover, "med_hp", 0, 100)
+    self:slider_int("Go on at health %", P.recover, "resume_hp", 0, 100)
     help("In an emergency SwarmFarm fires your Emergency abilities, keeps killing, and stops for good once "
         .. "nothing is on you. A death or leaving the game stops it at once.")
     self:check("Stop when the zone changes", P.safety, "halt_on_zone_change")

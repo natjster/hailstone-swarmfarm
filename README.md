@@ -22,7 +22,7 @@ Then type `/swarmfarm`, or open it from the Hailstone menu.
 ## Quick start
 
 1. On **Abilities**, add what kills the pack (spells, songs, AAs, disciplines, clickies), or press **Use the DDD-Swarm sample** on the Farm tab. Abilities your character does not have are skipped.
-2. On **Farm**, set **Mobs to gather** and **How far to look**. Have a grab clicky? Pick it under **Grab clicky** (see below).
+2. On **Farm**, set **Mobs to gather**, **How far to look** and **Farm style** (bring them back to your start point, or fight where you stand). Have a grab clicky? Pick it under **Grab clicky** (see below). **Safety** (Careful, Normal or Bold) sets when it burns early, when it goes into emergency and when it rests; Normal suits most.
 3. Press **Dry run**: it shows which mob it would pull, and sends nothing.
 4. Stand where you want to farm and press **Start here**.
 
@@ -42,11 +42,11 @@ Bard songs that keep playing after their cast bar (like Denon's Desperate Dirge)
 | `RECOVER_WAIT` | Recovery entries, sits to rest, waits for respawns when nothing was left to pull. |
 | `EMERGENCY_RECOVER` | Below the emergency health line: emergency entries, keeps killing, then **stops for good** once nothing is on you. |
 
-It also burns at once if more mobs than your cap are on you, burns early if your health drops while pulling, and stops at once if you die, leave the game or change zone.
+It also burns at once if more mobs than your cap are on you (set for you a little above **Mobs to gather**), burns early if your health drops while pulling, and stops at once if you die, leave the game or change zone.
 
 ## Grab clicky
 
-Pick the item under **Farm → Grab clicky** (an item you do not see there can be typed under **More pulling settings**). SwarmFarm reads from the item itself how it hits (every mob around you, around a target, or one mob) and how far; the Farm tab shows it. Picking one also sets **Fight the pack: where I stand** and **Look for mobs: anywhere near me** (change them back if you like).
+Pick the item under **Farm → Grab clicky** (an item you do not see there can be typed under **More pulling settings**). SwarmFarm reads from the item itself how it hits (every mob around you, around a target, or one mob) and how far; the Farm tab shows it. Picking one also sets **Farm style** to **Fight where I stand** (change it back if you like).
 
 While pulling, with a grab clicky:
 
@@ -55,7 +55,7 @@ While pulling, with a grab clicky:
 - It **fires as soon as a mob not yet on you is in range**. Mobs already on you never count: they never set it off, and a named mob already on you does not hold it.
 - While the clicky **recharges** it keeps walking to the next mob; when the clicky is ready again, it fires on whatever new is in range.
 - It **holds** while a named mob, someone's pet, a mob on your ignore list or outside your level band would be hit too, or while another player is within your "player distance" (with **Skip mobs with another player near** on, under **More pulling settings**). A mob it cannot grab because of that is pulled the old way (walk up, wait for it, your pull action).
-- Once the pack reaches **Mobs to gather** (up to 400), it burns. Your **Burn early below health %** line still stops the pull and burns at once.
+- Once the pack reaches **Mobs to gather** (up to 400), it burns. Your **Safety** level's burn-early health line still stops the pull and burns at once.
 
 The game's extended target list only holds 20 mobs, so SwarmFarm keeps its own count of the mobs on you: everything on that list plus every mob the clicky hit. A mob leaves the count when it dies, when it stays far away for 20 seconds, or when it never moved after the hit (it did not take it). The Farm tab shows both numbers while it runs.
 
@@ -77,7 +77,7 @@ Try **Dry run** first: it shows what the clicky would hit, or why it would hold,
 ## The window
 
 - **Profile options** (next to the profile picker): new, copy, rename, share, import, add the sample, delete.
-- **Farm:** Start here / Dry run (Stop / Burn now while running), anything that stops it from starting, what it is doing, how many mobs are on you, and the settings most players change: how many, how far, where to look, where to fight, the grab clicky. Everything else is folded away below: more pulling settings, gathering, resting and looting, safety, bandolier sets, notes, and this session's numbers (PP/hr, kills/hr, the time split, the last things it did).
+- **Farm:** Start here / Dry run (Stop / Burn now while running), anything that stops it from starting, what it is doing, how many mobs are on you, and the settings most players change: how many, how far, the farm style, the grab clicky, the safety level and when to rest. Each of those sets several settings at once; everything is still there one by one, folded away below (a choice reads "Custom" once you change its settings there): more pulling settings, gathering, resting and looting, safety, bandolier sets, notes, and this session's numbers (PP/hr, kills/hr, the time split, the last things it did).
 - **Abilities:** what kills the pack, top to bottom, with why each would or would not fire right now; the buffs it keeps up.
 - **Privacy:** what it does and does not do, its permissions, checks, the debug-log switch.
 

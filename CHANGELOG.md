@@ -11,6 +11,13 @@ A simpler window. Nothing was removed, and saved and shared profiles work as bef
 - **Getting started** steps on the Farm tab while a profile has no abilities, with a button to use the DDD-Swarm sample.
 - Why SwarmFarm did not start (not in the game, the server switched it off, no navigation map in the zone ...) now shows next to the Start button, not only in chat.
 - Plain words: "Pulling", "Burning", "Resting" instead of PULL_SWEEP and the like; "Before the fight" and "During the fight" instead of Pre-burn and Burn.
+- Fewer settings to think about. On the Farm tab:
+  - **Farm style** (Bring them back to my start point, or Fight where I stand) sets where it looks for mobs and where it fights them.
+  - **Safety** (Careful, Normal or Bold) sets the four health lines: burn early, emergency, rest, and go on after resting. Normal is what profiles had before.
+  - **Rest when mana or endurance below %** sets both lines, and when to go on.
+  - **Burn at once above** follows Mobs to gather (a few more than the pack, half again for big packs).
+  Every setting is still there one by one in the folded sections; a choice reads "Custom" once its settings were changed there.
+- New profiles rest for endurance at the same line as mana (40%, on to 85%), and burn at once above 12 instead of 15. Saved profiles keep their own numbers.
 
 ## 0.2.0
 

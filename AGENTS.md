@@ -33,7 +33,7 @@ Never add any of these to a `.lua` file or the add-on manifest:
 ## 2. Repository layout
 
 - `addon/init.lua` — entry point: the loop (`mq.delay(100)`, every tick in `pcall`), `/swarmfarm`, the Hailstone menu entry, profiles, saving.
-- Pure modules (no Hailstone globals, offline-testable): `constants.lua`, `config.lua`, `state_machine.lua`, `nav_pull.lua`, `grab.lua` (the grab clicky and the pack of mobs on me), `combat_engine.lua`, `loot_cycle.lua`, `telemetry.lua`, `lib/json.lua`, `lib/redact.lua`, `lib/guard.lua`, `presets/*.lua` (data only).
+- Pure modules (no Hailstone globals, offline-testable): `constants.lua`, `config.lua`, `choices.lua` (the Farm tab's Farm style, Safety, Rest and burn cap, each written into the profile's own settings), `state_machine.lua`, `nav_pull.lua`, `grab.lua` (the grab clicky and the pack of mobs on me), `combat_engine.lua`, `loot_cycle.lua`, `telemetry.lua`, `lib/json.lua`, `lib/redact.lua`, `lib/guard.lua`, `presets/*.lua` (data only).
 - Game side: `lib/world.lua` (reads the game, sends nothing), `lib/act.lua` (the command gate), `lib/storage.lua` (the only file access), `introspect.lua` (server rule, mesh, the Privacy tab's facts).
 - `ui.lua` — the `mq.imgui` window: three tabs (Farm, Abilities, Privacy) and a Profile options menu. Keep the Farm tab short: only what most players change shows; the rest goes in a folded section (`ui.CollapsingHeader`). It edits settings and queues requests (`app.request`); the loop carries them out. Draw text with `ui.Text` (never as a format string); pass whole numbers to `ui.SliderInt`.
 - `tests/` — `run_tests.lua` and its suites; `fakes.lua` fakes `mq`, `hailstone`, `ui` and the world.
