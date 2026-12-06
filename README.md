@@ -21,7 +21,7 @@ Then type `/swarmfarm`, or open it from the Hailstone menu.
 
 ## Quick start
 
-1. On **Abilities**, add what kills the pack (spells, songs, AAs, disciplines, clickies), or press **Use the DDD-Swarm sample** on the Farm tab. Abilities your character does not have are skipped.
+1. On **Abilities**, open **Add from what I have** and pick what kills the pack: it lists your memorized spells and songs, your AAs and disciplines, and the clickies you carry. Or press **Use the DDD-Swarm sample** on the Farm tab. Abilities your character does not have are skipped.
 2. On **Farm**, set **Mobs to gather**, **How far to look** and **Farm style** (bring them back to your start point, or fight where you stand). Have a grab clicky? Pick it under **Grab clicky** (see below). **Safety** (Careful, Normal or Bold) sets when it burns early, when it goes into emergency and when it rests; Normal suits most.
 3. Press **Dry run**: it shows which mob it would pull, and sends nothing.
 4. Stand where you want to farm and press **Start here**.
@@ -78,7 +78,7 @@ Try **Dry run** first: it shows what the clicky would hit, or why it would hold,
 
 - **Profile options** (next to the profile picker): new, copy, rename, share, import, add the sample, delete.
 - **Farm:** Start here / Dry run (Stop / Burn now while running), anything that stops it from starting, what it is doing, how many mobs are on you, and the settings most players change: how many, how far, the farm style, the grab clicky, the safety level and when to rest. Each of those sets several settings at once; everything is still there one by one, folded away below (a choice reads "Custom" once you change its settings there): more pulling settings, gathering, resting and looting, safety, bandolier sets, notes, and this session's numbers (PP/hr, kills/hr, the time split, the last things it did).
-- **Abilities:** what kills the pack, top to bottom, with why each would or would not fire right now; the buffs it keeps up.
+- **Abilities:** what kills the pack, top to bottom, with why each would or would not fire right now; the buffs it keeps up. Add either from **Add from what I have** (it knows a song from a spell) or by name.
 - **Privacy:** what it does and does not do, its permissions, checks, the debug-log switch.
 
 ## Sharing profiles

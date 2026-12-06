@@ -20,7 +20,14 @@ local function app()
         F = SM.new(),
         T = telemetry.new(),
         why = { rotation = { "ready", "needs 4 mobs" } },
-        pickers = { gems = { "Selo's Accelerating Chorus" }, clickies = { "Shadowsong Cloak" } },
+        pickers = {
+            abilities = {
+                { kind = "song", name = "Selo's Accelerating Chorus" }, { kind = "spell", name = "Lightning Bolt" },
+                { kind = "aa", name = "Puretone" }, { kind = "disc", name = "Deftdance Discipline" },
+                { kind = "item", name = "Shadowsong Cloak" },
+            },
+            clickies = { "Shadowsong Cloak" },
+        },
         checks = { { label = "The server allows SwarmFarm", ok = true, note = "" }, { label = "Mesh", ok = false, note = "x" } },
         text = { state = "Stopped", pack = "Mobs on you: 0 of 8", camp = "Start point", preview = "" },
         requests = {},
@@ -69,10 +76,10 @@ function M.buttons_queue_requests(T)
     T.eq(a.requests[1], "start")
 end
 
-function M.add_ability_button(T)
+function M.add_by_name_button(T)
     local a = app()
     local before = #a.P.rotation
-    fakes.press["Add an ability"] = true
+    fakes.press["Add by name"] = true
     ui_mod.new(a):render()
     T.eq(#a.P.rotation, before + 1)
     T.yes(a.changed > 0)
@@ -211,6 +218,59 @@ function M.draws_the_grab_clicky_lines(T)
         if t == a.text.grab or t == a.text.grab_info then found = found + 1 end
     end
     T.eq(found, 2)
+end
+
+function M.add_from_what_i_have(T)
+    local a = app()
+    local rot, buffs = #a.P.rotation, #a.P.buffs
+    fakes.press["Disc: Deftdance Discipline##rot_disc"] = true
+    fakes.press["Spell: Lightning Bolt##buff_spell"] = true
+    local w = ui_mod.new(a)
+    w:render()
+    T.eq(w.guard:error_count(), 0)
+    T.eq(fakes.depth, 0)
+    T.eq(#a.P.rotation, rot + 1)
+    local e = a.P.rotation[#a.P.rotation]
+    T.eq(e.kind, "disc")
+    T.eq(e.name, "Deftdance Discipline")
+    T.eq(e.phase, "burn")
+    T.eq(#a.P.buffs, buffs + 1)
+    T.eq(a.P.buffs[#a.P.buffs].kind, "spell")
+    T.eq(a.P.buffs[#a.P.buffs].name, "Lightning Bolt")
+    T.yes(a.changed > 0)
+end
+
+-- The DDD-Swarm sample holds Puretone: the list marks it (the press only matches the marked label),
+-- and it can still be added again.
+function M.what_is_listed_is_marked(T)
+    local a = app()
+    local before = #a.P.rotation
+    fakes.press["AA: Puretone  (in the list)##rot_aa"] = true
+    ui_mod.new(a):render()
+    T.eq(#a.P.rotation, before + 1)
+end
+
+function M.name_picker_tells_a_song_from_a_spell(T)
+    local a = app()
+    a.P.rotation = { config.entry({ kind = "spell", name = "x", phase = "burn" }) }
+    a.P.buffs = {}
+    fakes.press["Selo's Accelerating Chorus"] = true
+    local w = ui_mod.new(a)
+    w:render()
+    T.eq(w.guard:error_count(), 0)
+    T.eq(a.P.rotation[1].kind, "song", "picked from the gems: a song")
+    T.eq(a.P.rotation[1].name, "Selo's Accelerating Chorus")
+end
+
+function M.empty_picker_says_how_to_fill_it(T)
+    local a = app()
+    a.pickers.abilities = {}
+    ui_mod.new(a):render()
+    local said = false
+    for _, t in ipairs(fakes.texts) do
+        if t:find("press Refresh", 1, true) then said = true end
+    end
+    T.yes(said)
 end
 
 return M

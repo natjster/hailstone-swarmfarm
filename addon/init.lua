@@ -74,7 +74,7 @@ local app = {
     A = act_mod.new(),
     log = log,
     why = { rotation = {} },
-    pickers = { gems = {}, clickies = {} },
+    pickers = { abilities = {}, clickies = {} },  -- what I could pick (world.ability_choices, clicky_names)
     checks = {},
     text = { state = "", pack = "", camp = "", preview = "", problem = nil },  -- problem: why Start did not start
     requests = {},
@@ -222,10 +222,8 @@ pick_active()
 -- ------------------------------------------------------------------ the loop's helpers
 
 local function refresh_pickers()
-    local gems = {}
-    for _, g in ipairs(world.gem_names()) do gems[#gems + 1] = g.name end
-    app.pickers.gems = gems
     app.pickers.clickies = world.clicky_names()
+    app.pickers.abilities = world.ability_choices(app.pickers.clickies)
 end
 
 local function refresh_checks()

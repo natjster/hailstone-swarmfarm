@@ -550,14 +550,28 @@ function M:abilities_tab()
     self:check("Also auto attack the nearest mob", b, "melee")
 
     ui.SeparatorText("Abilities")
-    help("Tried top to bottom: the first one that is ready and whose conditions hold fires. Click one to change it. "
-        .. "Abilities your character does not have are skipped.")
-    if #P.rotation < C.MAX_ENTRIES and ui.Button("Add an ability") then
+    help("Pick what kills the pack from what you have. They are tried top to bottom: the first one that is ready "
+        .. "and whose conditions hold fires. Click one to change when it fires. Abilities your character does not "
+        .. "have are skipped.")
+    local picked = self:have_picker("##sf_add_rot", "rot", P.rotation)
+    if picked then
+        if #P.rotation >= C.MAX_ENTRIES then
+            self:say("The list is full (" .. C.MAX_ENTRIES .. ").", RED)
+        else
+            local e = config.entry_defaults()
+            e.kind, e.name = picked.kind, config.clean_game_name(picked.name)
+            P.rotation[#P.rotation + 1] = e
+            self:edited()
+            self:say("Added " .. e.name .. ". It fires during the fight; click it in the list to change that.")
+        end
+    end
+    ui.SameLine()
+    if #P.rotation < C.MAX_ENTRIES and ui.Button("Add by name") then
         P.rotation[#P.rotation + 1] = config.entry_defaults()
         self:edited()
     end
     ui.SameLine()
-    if ui.Button("Refresh my spells and items") then app.request("pickers") end
+    if ui.SmallButton("Refresh##sf_refresh_rot") then app.request("pickers") end
     local why = app.why.rotation
     local remove, songs = nil, false
     for i, e in ipairs(P.rotation) do
@@ -632,7 +646,20 @@ function M:entry_editor(e, i, n)
 end
 
 function M:buffs(P)
-    if #P.buffs < C.MAX_ENTRIES and ui.Button("Add a buff") then
+    local picked = self:have_picker("##sf_add_buff", "buff", P.buffs)
+    if picked then
+        if #P.buffs >= C.MAX_ENTRIES then
+            self:say("The buff list is full (" .. C.MAX_ENTRIES .. ").", RED)
+        else
+            local b = config.buff_defaults()
+            b.kind, b.name = picked.kind, config.clean_game_name(picked.name)
+            P.buffs[#P.buffs + 1] = b
+            self:edited()
+            self:say("Added " .. b.name .. " to the buffs.")
+        end
+    end
+    ui.SameLine()
+    if #P.buffs < C.MAX_ENTRIES and ui.Button("Add a buff by name") then
         P.buffs[#P.buffs + 1] = config.buff_defaults()
         self:edited()
     end
@@ -664,22 +691,49 @@ function M:buffs(P)
     end
 end
 
--- Fills the name from what the character has: memorized spells, or carried clickies.
-function M:name_picker(e)
-    local app = self.app
-    local list
-    if e.kind == "spell" or e.kind == "song" then
-        list = app.pickers.gems
-    elseif e.kind == "item" then
-        list = app.pickers.clickies
+-- The kinds a name picker offers for an entry of `kind`: a spell or song picks from both (the gem
+-- tells which it is), the others only their own kind.
+local PICK_KINDS = {
+    spell = { spell = true, song = true }, song = { spell = true, song = true },
+    aa = { aa = true }, disc = { disc = true }, item = { item = true },
+}
+local KIND_SHORT = { spell = "Spell", song = "Song", aa = "AA", disc = "Disc", item = "Clicky" }
+
+-- "Add from what I have": a list of what the character can use (app.pickers.abilities). `id` keeps
+-- two such lists apart; what `listed` already holds is marked. Returns the picked {kind, name}, or nil.
+function M:have_picker(label, id, listed)
+    local list = self.app.pickers.abilities or {}
+    local have = {}
+    for _, e in ipairs(listed) do have[e.kind .. "|" .. (e.name or ""):lower()] = true end
+    width(260)
+    local picked
+    if ui.BeginCombo(label, "Add from what I have...") then
+        if #list == 0 then grey("Nothing found yet: press Refresh while in the game.") end
+        for _, c in ipairs(list) do
+            local text = KIND_SHORT[c.kind] .. ": " .. c.name
+            if have[c.kind .. "|" .. c.name:lower()] then text = text .. "  (in the list)" end
+            if ui.Selectable(text .. "##" .. id .. "_" .. c.kind, false) then picked = c end
+        end
+        ui.EndCombo()
     end
-    if not list or #list == 0 then return end
+    return picked
+end
+
+-- Fills the name from what the character has; picking a memorized spell or song sets which it is too.
+function M:name_picker(e)
+    local kinds = PICK_KINDS[e.kind]
+    if not kinds then return end
+    local list = {}
+    for _, c in ipairs(self.app.pickers.abilities or {}) do
+        if kinds[c.kind] then list[#list + 1] = c end
+    end
+    if #list == 0 then return end
     ui.SameLine()
     width(140)
     if ui.BeginCombo("##pick", "pick...") then
-        for _, v in ipairs(list) do
-            if ui.Selectable(v, false) then
-                e.name = config.clean_game_name(v)
+        for _, c in ipairs(list) do
+            if ui.Selectable(c.name, false) then
+                e.kind, e.name = c.kind, config.clean_game_name(c.name)
                 self:edited()
             end
         end

@@ -155,4 +155,35 @@ function M.grab_item_reads_its_click(T)
     T.eq(read_at(100).grab_item("Nothing Like It"), nil)
 end
 
+-- What the editor's "Add from what I have" lists: gems (a bard skill makes a song), owned AAs with a
+-- button, disciplines and clickies; each kind in order, nothing twice.
+function M.ability_choices_reads_what_i_can_use(T)
+    local v = game()
+    v["Me.NumGems"] = 3
+    v["Me.Gem(1)"], v["Me.Gem(1).Name"], v["Me.Gem(1).Skill"] = 1, "Lightning Bolt", 24     -- Evocation
+    v["Me.Gem(2)"], v["Me.Gem(2).Name"], v["Me.Gem(2).Skill"] = 2, DDD, 54                   -- Wind Instruments
+    v["Me.CombatAbility(1)"], v["Me.CombatAbility(1).Name"] = 7, "Whirlwind Discipline"
+    v["Me.CombatAbility(4)"], v["Me.CombatAbility(4).Name"] = 8, "Deftdance Discipline"
+    fakes.hs.alt_abilities = function()
+        return {
+            { name = "Puretone", rank = 1, activated = true },
+            { name = "Innate Run Speed", rank = 3, activated = false },   -- passive: no button
+            { name = "Divine Aura", rank = 0, activated = true },         -- not trained
+            { name = "Doppelganger", rank = 2, activated = true },
+        }
+    end
+    local got = world.ability_choices({ "Shadowsong Cloak", "Lightning Bolt" })
+    local text = {}
+    for _, c in ipairs(got) do text[#text + 1] = c.kind .. ":" .. c.name end
+    T.eq(table.concat(text, ", "), "spell:Lightning Bolt, song:" .. DDD .. ", aa:Doppelganger, aa:Puretone, "
+        .. "disc:Deftdance Discipline, disc:Whirlwind Discipline, item:Shadowsong Cloak, item:Lightning Bolt")
+end
+
+function M.ability_choices_out_of_the_game(T)
+    game()
+    fakes.hs.alt_abilities = nil -- an older client: no AA list
+    local got = world.ability_choices({})
+    T.eq(#got, 0)
+end
+
 return M

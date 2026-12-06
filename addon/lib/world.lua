@@ -123,7 +123,7 @@ local function find_item(name, now)
     return found
 end
 
--- The names of the clickies I carry, for the rotation editor's picker.
+-- The names of the clickies I carry, for the editor's pickers and the grab clicky.
 function M.clicky_names()
     local seen, out = {}, {}
     carried(function(it)
@@ -167,16 +167,56 @@ local function group_names()
     return out
 end
 
--- The spell names in my gems, for the editor's picker: {gem, name}.
-function M.gem_names()
+-- ------------------------------------------------------------------ what I can use, for the editor
+
+-- The skills bard songs are cast with (Singing and the four instruments): a gem with one is a song.
+M.SONG_SKILLS = { [12] = true, [41] = true, [49] = true, [54] = true, [70] = true }
+local MAX_DISCS = 300 -- Me.CombatAbility(n) reaches this far
+
+-- What I could add to the abilities list or the buffs, as {kind, name}: my memorized spells and songs
+-- (in gem order), the AAs I own that can be activated, my disciplines, and the clickies I carry
+-- (`clickies`, from clicky_names, when already read). Each kind in that order, then by name.
+function M.ability_choices(clickies)
     local TLO = mq.TLO
-    local out = {}
-    local n = num(TLO.Me.NumGems(), 8)
-    for g = 1, math.min(n, 14) do
-        local s = TLO.Me.Gem(g)
-        local name = s and s() and s.Name() or nil
-        if name and name ~= "" then out[#out + 1] = { gem = g, name = name } end
+    local out, seen = {}, {}
+    local function add(kind, name)
+        if type(name) ~= "string" or name == "" then return end
+        local key = kind .. "|" .. name:lower()
+        if seen[key] then return end
+        seen[key] = true
+        out[#out + 1] = { kind = kind, name = name }
     end
+    local function by_name(list)
+        table.sort(list, function(a, b) return a:lower() < b:lower() end)
+        return list
+    end
+
+    for g = 1, math.min(num(TLO.Me.NumGems(), 8), 14) do
+        local s = TLO.Me.Gem(g)
+        if s and s() then add(M.SONG_SKILLS[num(s.Skill(), -1)] and "song" or "spell", s.Name()) end
+    end
+
+    local aas = {}
+    local ok, list = pcall(hs.alt_abilities)
+    if ok and type(list) == "table" then
+        for _, a in ipairs(list) do
+            -- rank: the rank I have (0: none); activated: it has a button to press.
+            if type(a) == "table" and a.activated == true and num(a.rank, 0) > 0 and type(a.name) == "string" then
+                aas[#aas + 1] = a.name
+            end
+        end
+    end
+    for _, n in ipairs(by_name(aas)) do add("aa", n) end
+
+    local discs = {}
+    for i = 1, MAX_DISCS do
+        local s = TLO.Me.CombatAbility(i)
+        local name = s and s() and s.Name() or nil
+        if type(name) == "string" and name ~= "" then discs[#discs + 1] = name end
+    end
+    for _, n in ipairs(by_name(discs)) do add("disc", n) end
+
+    for _, n in ipairs(clickies or M.clicky_names()) do add("item", n) end
     return out
 end
 

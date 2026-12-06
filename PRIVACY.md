@@ -19,7 +19,7 @@
 
 | Permission | Why |
 |---|---|
-| `read` | See your character, the mobs and players in your zone, and your extended target list. |
+| `read` | See your character (including its memorized spells, AAs, disciplines and items, to offer them in the Abilities tab), the mobs and players in your zone, and your extended target list. |
 | `commands` | Add the `/swarmfarm` command. |
 | `target` | Target the mob it pulls or burns. |
 | `actions` | Cast, use AAs, disciplines and clickies, sing a melody, attack, switch the bandolier, hold the pet. |
