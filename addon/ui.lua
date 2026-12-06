@@ -147,6 +147,7 @@ function M:dashboard()
     colored(F.state == C.STATES.EMERGENCY and RED or GREEN, app.text.state)
     ui.Text(F.status)
     ui.Text(app.text.pack)
+    if app.text.grab then colored(app.text.grab_ok and GREEN or AMBER, app.text.grab) end
     ui.Text(app.text.camp)
     if F.running and ui.Button("Move the start point here") then app.request("camp") end
     if F.running and ui.Button("Burn now") then app.request("burn") end
@@ -228,17 +229,18 @@ end
 function M:pull_tab()
     local p = self.app.P.pull
     ui.SeparatorText("How many")
-    if self:slider_int("Mobs to gather", p, "target_count", 1, 40) and p.hard_cap < p.target_count then
+    if self:slider_int("Mobs to gather", p, "target_count", 1, C.MAX_TARGET) and p.hard_cap < p.target_count then
         p.hard_cap = p.target_count
     end
-    if self:slider_int("Burn at once above", p, "hard_cap", 1, 60) and p.hard_cap < p.target_count then
+    if self:slider_int("Burn at once above", p, "hard_cap", 1, C.MAX_HARD_CAP) and p.hard_cap < p.target_count then
         p.target_count = p.hard_cap
     end
+    grey("Ctrl+click a slider to type a number.")
     self:slider_int("Burn early below health %", p, "early_burn_hp", 0, 100)
 
     ui.SeparatorText("Where to look")
     self:pick("Look for mobs##sf_leash", p, "leash", C.LEASH_MODES, C.LEASH_LABEL)
-    self:slider_int("Range", p, "radius", 20, 2000)
+    self:slider_int("Range", p, "radius", 20, C.MAX_RADIUS)
     self:slider_int("Height range (up and down)", p, "zradius", 5, 1000)
     self:check("Skip mobs with another player near", p, "skip_near_players")
     if p.skip_near_players then self:slider_int("Player distance", p, "player_radius", 10, 1000) end
@@ -255,6 +257,26 @@ function M:pull_tab()
             if n ~= "" and #p.ignore < C.MAX_IGNORE then p.ignore[#p.ignore + 1] = n end
         end
         self:edited()
+    end
+
+    ui.SeparatorText("Grab clicky (optional)")
+    help("A clicky that hits every mob in its range, like the Staff of Temperate Flux. While pulling, SwarmFarm "
+        .. "fires it as soon as a mob not yet on you is in range, without waiting for it to notice you, and walks on "
+        .. "to the next mob. While it recharges it keeps walking. Mobs already on you never count. It holds while a "
+        .. "named mob, someone's pet, a mob on your ignore list or outside your level band would be hit, or while "
+        .. "another player is near; a mob it cannot grab is pulled as below. Leave it empty to pull one mob at a time.")
+    local before = p.grab_item
+    self:game_name("Grab clicky##sf_grab", p, "grab_item")
+    self:clicky_picker(p, "grab_item", "##sf_grabpick")
+    if before == "" and p.grab_item ~= "" then
+        -- Grabbing pulls a big pack on the way: burn it where it is, and look around me, not the start point.
+        local g = self.app.P.gather
+        g.at, p.leash = "here", "roam"
+        self:edited()
+        self:say("Set: gather the pack where you stand, look for mobs anywhere near you (change them below).")
+    end
+    if self.app.text.grab_info then
+        colored(self.app.text.grab_ok and GREEN or AMBER, self.app.text.grab_info)
     end
 
     ui.SeparatorText("The pull")
@@ -361,6 +383,23 @@ function M:entry_editor(e, i, n)
     self:slider_int("Wait before firing it again (s)", e, "recast_s", 0, 600)
     self:check("Target the nearest mob first", e, "needs_target")
     return result
+end
+
+-- A picker of the clickies I carry, filling tbl[key].
+function M:clicky_picker(tbl, key, id)
+    local list = self.app.pickers.clickies
+    if not list or #list == 0 then return end
+    ui.SameLine()
+    width(140)
+    if ui.BeginCombo(id, "pick...") then
+        for _, v in ipairs(list) do
+            if ui.Selectable(v, false) then
+                tbl[key] = config.clean_game_name(v)
+                self:edited()
+            end
+        end
+        ui.EndCombo()
+    end
 end
 
 -- Fills the name from what the character has: memorized spells, or carried clickies.

@@ -59,8 +59,8 @@ echo "  3. addon/ holds only .lua files"
 # proof against a call disguised on purpose, so read changes to lib/act.lua, lib/storage.lua and
 # lib/world.lua too.
 MQ_OK='gettime|bind|unbind|delay|imgui|pickle|configDir|TLO|cmd'
-HS_OK='player|xtarget|item|use_ability|server_rule|menu|chat'
-OWN='constants|config|state_machine|nav_pull|combat_engine|loot_cycle|telemetry|introspect|ui|lib\.[a-z_]+|presets\.[a-z_]+'
+HS_OK='player|xtarget|item|spawns|spell|use_ability|server_rule|menu|chat'
+OWN='constants|config|state_machine|nav_pull|combat_engine|grab|loot_cycle|telemetry|introspect|ui|lib\.[a-z_]+|presets\.[a-z_]+'
 FORBID='(^|[^.:_A-Za-z])(io|package|debug)\.|(^|[^.:_A-Za-z])os\.[a-z]+[^a-z]|(^|[^.:_A-Za-z])(loadstring|dofile|setfenv|rawset|_ENV)([^A-Za-z_]|$)|(^|[^.:_A-Za-z])load[[:space:]]*\(|string\.dump|(^|[^.:_A-Za-z])(mq|hs)[[:space:]]*\[|[Cc]lipboard|OpenURL|OpenUrl|mq\._|cmdf'
 CHAT='["'"'"']/(say|tell|t|ooc|shout|gu|guildsay|g|gsay|rs|rsay|auction|auc|reply|r|chat|ch|emote|em|me|lua|mac|macro|exit|quit|camp)([[:space:]"'"'"']|$)'
 api_fail=0

@@ -4,7 +4,9 @@
 --   IDLE           stopped. Start records where I stand as the start point (the camp).
 --   PREP           buffs back up, pet held, pull bandolier set; rest first if low.
 --   PULL_SWEEP     walk to the nearest mob that may be pulled, until it comes; then the next one,
---                  until `target_count` mobs are on me (or none are left in reach).
+--                  until `target_count` mobs are on me (or none are left in reach). With a grab
+--                  clicky (grab.lua): fire it as soon as a mob not yet on me is in its reach, and
+--                  walk on to the next mob, without waiting for any to come.
 --   GATHER_STACK   back to the start point (or stand still), let the pack bunch up, fire the
 --                  pre-burn entries.
 --   SWARM_BURN     the Kill Rotation Queue (or passive melee / damage shield) until no mob is on me.
@@ -13,6 +15,9 @@
 --   EMERGENCY_RECOVER  health fell below the emergency line: emergency entries, keep killing, and
 --                  stop for good once no mob is on me. It never starts pulling again by itself.
 --
+-- "The mobs on me" is the pack (grab.lua): the game's extended target list (20 at most) and the mobs
+-- the grab clicky hit. M.track puts it in w.haters each tick, so every state counts the whole pack.
+--
 -- A death, leaving the game or a zone change stops the loop at once. Errors are caught by init.lua's
 -- pcall around tick(), which stops the loop too.
 
@@ -20,6 +25,7 @@ local C = require("constants")
 local nav_pull = require("nav_pull")
 local combat = require("combat_engine")
 local cycle = require("loot_cycle")
+local grab = require("grab")
 
 local S = C.STATES
 local M = {}
@@ -37,6 +43,14 @@ function M.new()
         zone = nil,          -- the zone Start was pressed in
         pull = nil,          -- the mob being pulled (nav_pull.new_pull)
         skip = {},           -- spawn id -> skip until (ms)
+        passed = {},         -- spawn id -> walked past (the grab clicky recharging) until (ms)
+        K = grab.new_pack(), -- the mobs on me (grab.lua)
+        grab = nil,          -- the grab clicky's last look: {fire, hits, target} or {hold}
+        grab_ready = nil,    -- and its readiness then ("ready", "soon", "recharging")
+        grab_why = nil,      -- why the grab clicky set cannot be used (not carried ...)
+        grab_fired = nil,    -- {n, at}: its last hit
+        last_grab = -1e12,
+        last_pack = -1e12,
         last_scan = -1e12,
         last_nav = -1e12,
         last_sit = -1e12,
@@ -102,6 +116,7 @@ function M.start(F, w, P, now, dry_run)
     F.zone = w.zone
     F.pull, F.preview, F.reason, F.emergency_hp = nil, nil, nil, nil
     F.skip, F.low_spawns, F.resting, F.bandolier = {}, false, false, nil
+    F.passed, F.K, F.grab, F.grab_fired = {}, grab.new_pack(), nil, nil
     F.E = combat.new()
     M.note(F, now, (F.dry_run and "Dry run started" or "Started") .. string.format(" (start point %.0f, %.0f)", w.me.y, w.me.x))
     enter(F, F.dry_run and S.PULL or S.PREP, now)
@@ -162,6 +177,53 @@ H[S.PREP] = function(F, w, P, act, now)
     enter(F, S.PULL, now)
 end
 
+-- The pull action on a mob that does not come by itself.
+local function tag(F, w, P, act, now, id)
+    local pp = P.pull
+    local e = { kind = pp.tag_kind, name = pp.tag_name, gem = pp.tag_gem, gems = "", phase = "tag",
+        needs_target = true }
+    if w.ready(e) and not (w.me.casting and e.kind ~= "aa" and e.kind ~= "disc") then
+        act:nav_stop()
+        combat.fire(F.E, e, w, act, now, id)
+    end
+    F.pull.tagged = true
+    F.pull.arrived_at = now -- give the tagged mob the wait again
+end
+
+-- Looks (every SCAN_MS) for the nearest mob to pull and walks to it, `walk_to` away. Returns "walking",
+-- "looking" (not time to look yet), or "none" (nothing left in reach). `skip`: the mobs not to pull now;
+-- `find(around)`: the nearest mobs (w.candidates, or grab.candidates while grabbing).
+local function next_mob(F, w, P, act, now, hater_ids, skip, walk_to, dry, find)
+    local pp = P.pull
+    if now - F.last_scan < C.SCAN_MS then return "looking" end
+    F.last_scan = now
+    nav_pull.expire(F.skip, now)
+    nav_pull.expire(F.passed, now)
+    local around = pp.leash == "camp" and F.camp or nil
+    local candidates = find and find(around) or w.candidates(pp, around)
+    local c = nav_pull.choose(candidates, pp, hater_ids, skip, now)
+    if dry then
+        F.preview = c and { name = c.name, dist = c.dist, level = c.level, count = #candidates } or { count = #candidates }
+        F.status = c and string.format("Dry run: would pull %s (%.0f away)", c.name, c.dist)
+            or "Dry run: nothing in reach to pull"
+        return "looking"
+    end
+    if not c then return "none" end
+    F.pull = nav_pull.new_pull(c, now)
+    act:nav_to_spawn(c.id, walk_to)
+    F.status = "Pulling " .. c.name
+    return "walking"
+end
+
+-- Nothing left in reach: burn what is on me (`n`), or wait for respawns.
+local function nothing_left(F, n, now)
+    if n > 0 then
+        return enter(F, S.GATHER, now, "no more mobs in reach; burning " .. n)
+    end
+    F.low_spawns = true
+    enter(F, S.RECOVER, now, "no mobs in reach; waiting for respawns")
+end
+
 local function pull_tick(F, w, P, act, now, hater_ids, dry)
     local pp = P.pull
     if F.pull and not dry then
@@ -177,48 +239,117 @@ local function pull_tick(F, w, P, act, now, hater_ids, dry)
             act:nav_stop()
             F.pull = nil
         elseif step == "tag" then
-            local e = { kind = pp.tag_kind, name = pp.tag_name, gem = pp.tag_gem, gems = "", phase = "tag",
-                needs_target = true }
-            if w.ready(e) and not (w.me.casting and e.kind ~= "aa" and e.kind ~= "disc") then
-                act:nav_stop()
-                combat.fire(F.E, e, w, act, now, id)
-            end
-            F.pull.tagged = true
-            F.pull.arrived_at = now -- give the tagged mob the wait again
+            tag(F, w, P, act, now, id)
         elseif step == "renav" then
             act:nav_to_spawn(id, pp.approach)
             F.pull.last_nav = now
         end
         if F.pull then return end
     end
-    if now - F.last_scan < C.SCAN_MS then return end
-    F.last_scan = now
-    nav_pull.expire(F.skip, now)
-    local around = pp.leash == "camp" and F.camp or nil
-    local candidates = w.candidates(pp, around)
-    local c = nav_pull.choose(candidates, pp, hater_ids, F.skip, now)
-    if dry then
-        F.preview = c and { name = c.name, dist = c.dist, level = c.level, count = #candidates } or { count = #candidates }
-        F.status = c and string.format("Dry run: would pull %s (%.0f away)", c.name, c.dist)
-            or "Dry run: nothing in reach to pull"
-        return
+    if next_mob(F, w, P, act, now, hater_ids, F.skip, pp.approach, dry) == "none" then
+        nothing_left(F, #w.haters, now)
     end
-    if c then
-        F.pull = nav_pull.new_pull(c, now)
-        act:nav_to_spawn(c.id, pp.approach)
-        F.status = "Pulling " .. c.name
-        return
+end
+
+-- ------------------------------------------------------------------ the grab clicky
+
+-- The grab clicky set in the profile, when it is carried and hits mobs: g (grab.info) and the item.
+local function grab_clicky(F, P, w)
+    local name = P.pull.grab_item
+    F.grab_why = nil
+    if name == "" then return nil end
+    local it = w.grab_item(name)
+    local g, why = grab.info(it)
+    if not g then
+        F.grab_why = why
+        return nil
     end
-    if #w.haters > 0 then
-        return enter(F, S.GATHER, now, "no more mobs in reach; burning " .. #w.haters)
+    return g, it
+end
+
+-- Every SCAN_MS: fire the clicky when a mob not yet on me is in its reach (grab.decide).
+local function grab_look(F, w, P, act, now, g, it, dry)
+    F.grab_ready = grab.readiness(it)
+    if now - F.last_grab < C.SCAN_MS then return end
+    F.last_grab = now
+    local scan = w.scan()
+    local d = grab.decide(g, scan, F.K, P.pull, w.named, w.seen)
+    F.grab = d
+    if not (d and d.fire) or F.grab_ready ~= "ready" or dry then return end
+    local name = P.pull.grab_item
+    combat.fire(F.E, { kind = "item", name = name, gem = 0, gems = "", phase = "grab", needs_target = d.target ~= nil },
+        w, act, now, d.target)
+    grab.hit(F.K, d.hits, scan.me, now)
+    F.grab_fired = { n = #d.hits, at = now }
+    F.passed = {}
+    M.note(F, now, string.format("%s hit %d new mob%s (%d on me)", name, #d.hits, #d.hits == 1 and "" or "s", F.K.n))
+end
+
+-- The walk while grabbing: to the nearest mob not yet on me, close enough for the clicky; past it when
+-- the clicky recharges; and as without the clicky when it may not fire there.
+local function grab_walk(F, w, P, act, now, g, it, hater_ids)
+    local pp = P.pull
+    local reach = g.reach * 0.8             -- inside grab.FIRE_PART: the next look fires on it
+    local walk_to = math.max(5, g.reach * 0.6)
+    if F.grab_ready == "ready" and next(F.passed) then F.passed = {} end -- ready again: back to the nearest
+    if F.pull then
+        local id = F.pull.id
+        local clicky = (F.grab and F.grab.hold) and "held" or F.grab_ready
+        -- Around me, the clicky needs no target; otherwise only a mob I can see can be its target.
+        local seen = g.kind == "pb" or w.seen(id)
+        local step = nav_pull.grab_step(F.pull, w.mob(id), hater_ids[id], w.nav_active, pp, reach, clicky, now, seen)
+        if step == "pulled" then
+            F.pull, F.last_scan = nil, -1e12
+        elseif step == "gone" then
+            F.pull = nil
+        elseif step == "pass" then
+            F.passed[id] = now + C.PASS_MS
+            F.pull, F.last_scan = nil, -1e12
+        elseif step == "give_up" then
+            F.skip[id] = now + C.SKIP_MS
+            M.note(F, now, "Gave up on " .. F.pull.name)
+            act:nav_stop()
+            F.pull = nil
+        elseif step == "close_in" or step == "closer" then
+            act:nav_to_spawn(id, pp.approach)
+            F.pull.last_nav = now
+        elseif step == "tag" then
+            tag(F, w, P, act, now, id)
+        elseif step == "renav" then
+            act:nav_to_spawn(id, (F.pull.close or F.pull.closer) and pp.approach or walk_to)
+            F.pull.last_nav = now
+        end
+        if F.pull then return end
     end
-    F.low_spawns = true
-    enter(F, S.RECOVER, now, "no mobs in reach; waiting for respawns")
+    local skip = setmetatable({}, { __index = function(_, id) return F.skip[id] or F.passed[id] end })
+    local function find(around) return grab.candidates(w.scan(), F.K, pp, around, w.named, C.MAX_CANDIDATES) end
+    local found = next_mob(F, w, P, act, now, hater_ids, skip, walk_to, false, find)
+    if found == "none" then
+        if next(F.passed) then
+            -- Mobs were walked past while it recharged: wait for it, they are still there.
+            act:nav_stop()
+            F.status = string.format("Waiting for %s (%d on me)", P.pull.grab_item, F.K.n)
+            return
+        end
+        nothing_left(F, F.K.n, now) -- the pack with this tick's hits
+    end
 end
 
 H[S.PULL] = function(F, w, P, act, now)
     local hater_ids = hater_set(w)
-    if F.dry_run then return pull_tick(F, w, P, act, now, hater_ids, true) end
+    local g, it = grab_clicky(F, P, w)
+    if F.dry_run then
+        if g then grab_look(F, w, P, act, now, g, it, true) end
+        pull_tick(F, w, P, act, now, hater_ids, true)
+        local d, name = F.grab, P.pull.grab_item
+        if g and d and d.fire then
+            F.status = string.format("Dry run: %s would hit %d new mob%s%s", name, #d.hits, #d.hits == 1 and "" or "s",
+                F.grab_ready == "ready" and "" or " (once it is ready)")
+        elseif g and d and d.hold then
+            F.status = string.format("Dry run: %s held: %s", name, d.hold)
+        end
+        return
+    end
     if F.fresh then
         F.fresh = false
         F.pull, F.last_scan = nil, -1e12
@@ -239,7 +370,13 @@ H[S.PULL] = function(F, w, P, act, now)
         return enter(F, S.BURN, now, "health " .. w.me.hp .. "% while pulling")
     end
     if F.pull then F.status = string.format("Pulling %s (%d/%d on me)", F.pull.name, n, P.pull.target_count) end
-    pull_tick(F, w, P, act, now, hater_ids, false)
+    if g then
+        grab_look(F, w, P, act, now, g, it, false)
+        -- The pack, with the mobs the clicky just hit (w.haters has them from the next tick on).
+        if F.state == S.PULL then grab_walk(F, w, P, act, now, g, it, F.K.ids) end
+    else
+        pull_tick(F, w, P, act, now, hater_ids, false)
+    end
 end
 
 H[S.GATHER] = function(F, w, P, act, now)
@@ -420,6 +557,18 @@ H[S.IDLE] = function() end
 
 -- ------------------------------------------------------------------ the tick
 
+-- The pack (grab.lua) takes in the game's list, and becomes the mobs on me (w.haters) for this tick.
+function M.track(F, w, now)
+    local K = F.K
+    w.on_list = #w.haters
+    grab.confirm(K, w.haters, w.xt_slots or 0, w.me, now)
+    if K.n > #w.haters and now - F.last_pack >= C.SCAN_MS then
+        F.last_pack = now
+        grab.refresh(K, w.scan(), hater_set(w), now)
+    end
+    if K.n > 0 or #w.haters > 0 then w.haters = grab.list(K) end
+end
+
 function M.tick(F, w, P, act, now)
     F.singing = w.in_game and w.me.singing or nil
     if not F.running then return end
@@ -429,6 +578,7 @@ function M.tick(F, w, P, act, now)
         return M.stop(F, act, now, "the zone changed")
     end
     if not F.dry_run then
+        M.track(F, w, now)
         local n = #w.haters
         if F.state ~= S.EMERGENCY and n > 0 and P.safety.emergency_hp > 0 and w.me.hp < P.safety.emergency_hp then
             enter(F, S.EMERGENCY, now, "health " .. w.me.hp .. "%")

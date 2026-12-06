@@ -87,4 +87,42 @@ function M.step(pull_state, mob, is_hater, nav_active, pull, now)
     return "wait"
 end
 
+-- A pull with the grab clicky (grab.lua): walk until the mob is within `reach`; the clicky fires by
+-- itself once it is. `clicky`: "ready", "soon", "recharging", or "held" (it may not fire here: a mob it
+-- may not pull, or a player, is near). `seen`: false when the clicky needs a target and I cannot see
+-- this one. Returns what M.step does, and also:
+--   "pass"      in reach while the clicky recharges: go on to the next mob
+--   "closer"    in reach but out of sight: walk up close (still stuck after STUCK_MS: "give_up")
+--   "close_in"  held: walk up to it and pull it as without the clicky (M.step from then on)
+function M.grab_step(pull_state, mob, on_me, nav_active, pull, reach, clicky, now, seen)
+    if on_me then return "pulled" end
+    if not mob or not mob.alive then return "gone" end
+    if clicky == "held" or pull_state.close then
+        if not pull_state.close then
+            pull_state.close = true
+            pull_state.best_at, pull_state.arrived_at = now, nil
+            return "close_in"
+        end
+        return M.step(pull_state, mob, false, nav_active, pull, now)
+    end
+    if now - pull_state.started > pull.give_up_s * 1000 then return "give_up" end
+    if mob.dist < pull_state.best_dist - 3 then
+        pull_state.best_dist, pull_state.best_at = mob.dist, now
+    end
+    if mob.dist <= reach and seen == false then
+        if not pull_state.closer then
+            pull_state.closer = true
+            pull_state.best_at = now
+            return "closer"
+        end
+    elseif mob.dist <= reach then
+        pull_state.best_at = now -- arrived: not stuck
+        if clicky == "recharging" then return "pass" end
+        return "wait"
+    end
+    if now - pull_state.best_at > M.STUCK_MS then return "give_up" end
+    if not nav_active and now - pull_state.last_nav >= C.RENAV_MS then return "renav" end
+    return "wait"
+end
+
 return M

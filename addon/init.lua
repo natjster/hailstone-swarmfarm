@@ -21,6 +21,7 @@ local config = require("config")
 local SM = require("state_machine")
 local combat = require("combat_engine")
 local telemetry = require("telemetry")
+local grab = require("grab")
 local redact = require("lib.redact")
 local guard_mod = require("lib.guard")
 local world = require("lib.world")
@@ -260,7 +261,33 @@ local function update_text(w)
     local F, P, t = app.F, app.P, app.text
     t.state = "State: " .. F.state .. (F.dry_run and F.running and " (dry run)" or "")
         .. (F.singing and ("   - song playing: " .. F.singing) or "")
-    t.pack = string.format("On me: %d of %d   (burn at once above %d)", #w.haters, P.pull.target_count, P.pull.hard_cap)
+    local listed = w.on_list or #w.haters
+    t.pack = string.format("On me: %d of %d   (%d on the game's list; burn at once above %d)", #w.haters,
+        P.pull.target_count, listed, P.pull.hard_cap)
+    -- The grab clicky: what it is, and what it did last.
+    local name = P.pull.grab_item
+    t.grab, t.grab_info, t.grab_ok = nil, nil, false
+    if name ~= "" then
+        local it = w.grab_item(name)
+        local g, why = grab.info(it)
+        if not g then
+            t.grab_info = name .. ": " .. why .. " (pulling one mob at a time)"
+            t.grab = "Grab clicky: " .. t.grab_info
+        else
+            t.grab_ok = true
+            local ready = grab.readiness(it)
+            local when = ready == "ready" and "ready" or string.format("ready in %ds", it.ready_in)
+            t.grab_info = string.format("%s: %s (%s); %s", name, grab.describe(g), g.spell, when)
+            local d, last = F.grab, ""
+            if d and d.hold then
+                last = "; held: " .. d.hold
+            elseif F.grab_fired then
+                last = string.format("; last hit %d mob%s, %ds ago", F.grab_fired.n, F.grab_fired.n == 1 and "" or "s",
+                    math.floor((w.now - F.grab_fired.at) / 1000))
+            end
+            t.grab = string.format("%s: %s%s", name, when, last)
+        end
+    end
     if F.camp then
         local dx, dy = w.me.x - F.camp.x, w.me.y - F.camp.y
         t.camp = string.format("Start point: loc %.0f, %.0f   (%.0f away)", F.camp.y, F.camp.x, math.sqrt(dx * dx + dy * dy))

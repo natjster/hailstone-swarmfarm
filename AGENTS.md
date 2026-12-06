@@ -33,7 +33,7 @@ Never add any of these to a `.lua` file or the add-on manifest:
 ## 2. Repository layout
 
 - `addon/init.lua` — entry point: the loop (`mq.delay(100)`, every tick in `pcall`), `/swarmfarm`, the Hailstone menu entry, profiles, saving.
-- Pure modules (no Hailstone globals, offline-testable): `constants.lua`, `config.lua`, `state_machine.lua`, `nav_pull.lua`, `combat_engine.lua`, `loot_cycle.lua`, `telemetry.lua`, `lib/json.lua`, `lib/redact.lua`, `lib/guard.lua`, `presets/*.lua` (data only).
+- Pure modules (no Hailstone globals, offline-testable): `constants.lua`, `config.lua`, `state_machine.lua`, `nav_pull.lua`, `grab.lua` (the grab clicky and the pack of mobs on me), `combat_engine.lua`, `loot_cycle.lua`, `telemetry.lua`, `lib/json.lua`, `lib/redact.lua`, `lib/guard.lua`, `presets/*.lua` (data only).
 - Game side: `lib/world.lua` (reads the game, sends nothing), `lib/act.lua` (the command gate), `lib/storage.lua` (the only file access), `introspect.lua` (server rule, mesh, the Safety tab's facts).
 - `ui.lua` — the `mq.imgui` window. It edits settings and queues requests (`app.request`); the loop carries them out. Draw text with `ui.Text` (never as a format string); pass whole numbers to `ui.SliderInt`.
 - `tests/` — `run_tests.lua` and its suites; `fakes.lua` fakes `mq`, `hailstone`, `ui` and the world.
@@ -43,7 +43,7 @@ Never add any of these to a `.lua` file or the add-on manifest:
 - **Verify before coding:** check `mq` bindings, `ui` widgets and manifest keys against `projecthailstone/hailstone-client` (`src/mq/lua_mq.cpp`, `src/mq/lua_hailstone.cpp`, `src/ui/lua/lua_imgui.cpp`, `src/plugin/policy.cpp`). Do not assume desktop MacroQuest APIs exist unchanged. Known: `/nav locxyz x y z`, `/nav id N distance=D`, `NearestSpawn("N,search")`, `ui.Begin` returns `visible, open`, no `InputInt`.
 - **Lua 5.5:** no `io`, `load`, `string.dump`; `os` has only `clock`, `time`, `date`, `difftime`.
 - **Never block:** a script that does not yield within 5 s is stopped. Only `mq.delay` in the main loop.
-- **Paced:** spawn search at most every 500 ms (`C.SCAN_MS`), dashboard strings rebuilt every 500 ms; nothing heavy in the draw callback.
+- **Paced:** spawn search and the zone scan (`hailstone.spawns`, `w.scan`) at most every 500 ms (`C.SCAN_MS`), dashboard strings rebuilt every 500 ms; nothing heavy in the draw callback.
 - **Fail safe:** an error in a tick is reported once and stops farming (`init.lua`); an error in a tab is reported and the rest of the window still draws (`lib/guard.lua`).
 
 ## 4. Mandatory pre-completion audit

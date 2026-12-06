@@ -92,4 +92,34 @@ function M.closed_window_draws_nothing(T)
     T.eq(#fakes.texts, 0)
 end
 
+function M.picking_a_grab_clicky_sets_burn_where_i_stand(T)
+    local a = app()
+    a.P.gather.at, a.P.pull.leash = "camp", "camp"
+    fakes.press["Shadowsong Cloak"] = true
+    local w = ui_mod.new(a)
+    w:render()
+    T.eq(w.guard:error_count(), 0)
+    T.eq(a.P.pull.grab_item, "Shadowsong Cloak")
+    T.eq(a.P.gather.at, "here")
+    T.eq(a.P.pull.leash, "roam")
+    T.has(w.message.text, "where you stand")
+end
+
+function M.draws_the_grab_clicky_lines(T)
+    local a = app()
+    a.P.pull.grab_item = "Staff of Temperate Flux"
+    a.text.grab = "Staff of Temperate Flux: ready; held: a player is near"
+    a.text.grab_info = "Staff of Temperate Flux: hits every mob within 45 of you (Temperate Flux); ready"
+    a.text.grab_ok = true
+    local w = ui_mod.new(a)
+    w:render()
+    T.eq(w.guard:error_count(), 0)
+    T.eq(fakes.depth, 0)
+    local found = 0
+    for _, t in ipairs(fakes.texts) do
+        if t == a.text.grab or t == a.text.grab_info then found = found + 1 end
+    end
+    T.eq(found, 2)
+end
+
 return M

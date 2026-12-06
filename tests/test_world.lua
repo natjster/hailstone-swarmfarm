@@ -2,6 +2,7 @@
 -- it, and gem readiness while one plays.
 
 local world = require("lib.world")
+local config = require("config")
 local fakes = require("fakes")
 
 local M = {}
@@ -71,6 +72,87 @@ function M.without_a_song_spell_ready_decides(T)
     T.no(ok)
     v["Me.SpellReady(2)"] = true
     T.yes(read_at(100).ready({ kind = "spell", name = "Fireball", gem = 0 }))
+end
+
+-- ------------------------------------------------------------------ the zone scan
+
+local function zone(v)
+    v["Me.X"], v["Me.Y"], v["Me.Z"] = 0, 0, 0
+    fakes.hs.player = function() return { spawn_id = 1, xtarget_slots = 20 } end
+    fakes.hs.spawns = function()
+        return {
+            { id = 1, name = "Someone", npc = false, x = 0, y = 0, z = 0 },                  -- me
+            { id = 2, name = "a_skeleton03", npc = true, level = 40, x = 10, y = 30, z = 0, owner = 0, hp_percent = 100 },
+            { id = 3, name = "#Lord_Bob", npc = true, level = 60, x = 0, y = 50, z = 0, owner = 0, hp_percent = 100 },
+            { id = 4, name = "a_skeleton04", npc = true, corpse = true, x = 1, y = 1, z = 0 }, -- a corpse
+            { id = 5, name = "Pal", npc = false, x = 100, y = 0, z = 0 },                     -- in my group
+            { id = 6, name = "Stranger", npc = false, x = 0, y = 400, z = 0 },                -- another player
+            { id = 7, name = "Hiredhand", npc = true, mercenary = true, x = 5, y = 5, z = 0 },
+            { id = 8, name = "a_wisp", npc = true, body_type = 11, x = 5, y = 5, z = 0, hp_percent = 100 },
+            { id = 9, name = "Bob`s_warder", npc = true, owner = 6, x = 9, y = 9, z = 0, hp_percent = 100 },
+        }
+    end
+    v["Group.Member(1)"] = "Pal"
+    v["Group.Member(1).Name"] = "Pal"
+end
+
+function M.clean_names(T)
+    T.eq(world.clean_name("a_skeleton03"), "a skeleton")
+    T.eq(world.clean_name("#Lord_Bob"), "Lord Bob")
+    T.eq(world.clean_name(nil), "")
+end
+
+function M.scan_lists_live_npcs_and_other_players(T)
+    local v = game()
+    zone(v)
+    local s = read_at(0).scan()
+    T.eq(#s.npcs, 3, "the skeleton, Lord Bob and a pet: no corpse, mercenary or untargetable")
+    local sk = s.npcs[1]
+    T.eq(sk.name, "a skeleton")
+    -- The game's x and y are the other way round from Me.X and Me.Y.
+    T.eq(sk.x, 30)
+    T.eq(sk.y, 10)
+    T.yes(s.npcs[3].owned, "someone's pet")
+    T.eq(#s.players, 1, "not me, not my group")
+    T.eq(s.players[1].id, 6)
+end
+
+function M.candidates_do_not_count_me_as_a_player_near(T)
+    local v = game()
+    zone(v)
+    local q = "NearestSpawn(1,npc targetable radius 250 zradius 60)"
+    v[q], v[q .. ".ID"], v[q .. ".X"], v[q .. ".Y"], v[q .. ".Z"] = "a skeleton", 2, 30, 10, 0
+    v[q .. ".CleanName"], v[q .. ".Level"], v[q .. ".Distance3D"], v[q .. ".Type"] = "a skeleton", 40, 31.6, "NPC"
+    local pp = config.repair({}).pull
+    local c = read_at(0).candidates(pp, nil)
+    T.eq(#c, 1, "a mob next to me (solo) is not near another player")
+    T.eq(c[1].id, 2)
+    -- Another player next to it: skipped.
+    fakes.hs.spawns = function()
+        return { { id = 6, name = "Stranger", npc = false, x = 10, y = 40, z = 0 } }
+    end
+    T.eq(#read_at(100).candidates(pp, nil), 0)
+end
+
+function M.grab_item_reads_its_click(T)
+    game()
+    fakes.hs.item = function(slot, sub)
+        if slot == 13 and sub == nil then
+            return { name = "Staff of Temperate Flux", click_spell = 4321, click_ready_in = 0, charges = 0,
+                click_max_charges = -1, click_recast = 12 }
+        end
+        return nil
+    end
+    fakes.hs.spell = function(id)
+        if id == 4321 then return { name = "Temperate Flux", target_type = 4, range = 0, ae_range = 45 } end
+        return nil
+    end
+    local it = read_at(0).grab_item("Staff of Temperate Flux")
+    T.eq(it.slot, 13)
+    T.eq(it.recast, 12)
+    T.eq(it.spell_info.target_type, 4)
+    T.eq(it.spell_info.ae_range, 45)
+    T.eq(read_at(100).grab_item("Nothing Like It"), nil)
 end
 
 return M

@@ -70,6 +70,7 @@ function M.defaults()
             min_level = 0,             -- 0: any
             max_level = 0,
             ignore = {},               -- NPC names, or parts of names, never pulled
+            grab_item = "",            -- optional: a clicky that grabs every mob in its range ("" = pull one by one)
             tag_kind = "",             -- optional: used on a mob that does not come by itself ("" = none)
             tag_name = "",
             tag_gem = 0,
@@ -263,11 +264,11 @@ function M.repair(given)
     out.notes = text(given.notes, "", 200)
 
     local p, gp = out.pull, type(given.pull) == "table" and given.pull or {}
-    p.target_count = number(p.target_count, d.pull.target_count, 1, 40, true)
-    p.hard_cap = number(p.hard_cap, d.pull.hard_cap, 1, 60, true)
+    p.target_count = number(p.target_count, d.pull.target_count, 1, C.MAX_TARGET, true)
+    p.hard_cap = number(p.hard_cap, d.pull.hard_cap, 1, C.MAX_HARD_CAP, true)
     if p.hard_cap < p.target_count then p.hard_cap = p.target_count end
     p.leash = one_of(p.leash, C.LEASH_MODES, d.pull.leash)
-    p.radius = number(p.radius, d.pull.radius, 20, 2000)
+    p.radius = number(p.radius, d.pull.radius, 20, C.MAX_RADIUS)
     p.zradius = number(p.zradius, d.pull.zradius, 5, 1000)
     p.approach = number(p.approach, d.pull.approach, 5, 200)
     p.aggro_wait_s = number(p.aggro_wait_s, d.pull.aggro_wait_s, 0, 30)
@@ -276,6 +277,7 @@ function M.repair(given)
     p.player_radius = number(p.player_radius, d.pull.player_radius, 10, 1000)
     p.min_level = number(p.min_level, 0, 0, 255, true)
     p.max_level = number(p.max_level, 0, 0, 255, true)
+    p.grab_item = M.clean_game_name(p.grab_item)
     p.tag_kind = one_of(p.tag_kind, { "", "spell", "song", "aa", "disc", "item" }, "")
     p.tag_name = M.clean_game_name(p.tag_name)
     p.tag_gem = number(p.tag_gem, 0, 0, 14, true)

@@ -97,11 +97,14 @@ end
 
 function M.import_cleans_every_field(T)
     local text = config.EXPORT_PREFIX .. '{"name":"../../evil","rotation":[{"kind":"spell","name":"x\\n/say hi"}],'
-        .. '"pull":{"target_count":9999,"tag_name":"${Me.Name}"}}'
+        .. '"pull":{"target_count":9999,"tag_name":"${Me.Name}","grab_item":"Staff\\n/say ${Me.Name}"}}'
     local p = assert(config.import(text, {}))
     T.yes(config.valid_name(p.name))
-    T.eq(p.pull.target_count, 40)
+    T.eq(p.pull.target_count, 400)
+    T.eq(p.pull.hard_cap, 400, "raised to the target count")
     T.lacks(p.pull.tag_name, "$")
+    T.lacks(p.pull.grab_item, "$")
+    T.lacks(p.pull.grab_item, "/")
     T.lacks(p.rotation[1].name, "/")
 end
 

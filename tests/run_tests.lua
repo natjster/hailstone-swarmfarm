@@ -50,6 +50,7 @@ local suites = {
     "test_ui",
     "test_init",
     "test_world",
+    "test_grab",
 }
 
 local passed, failed = 0, 0

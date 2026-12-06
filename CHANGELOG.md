@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- Grab clicky: pick an item that hits mobs (every mob around you, around a target, or one mob; read from the item) under Pull. While pulling, SwarmFarm fires it the moment a mob not yet on you is in range, without waiting for it to notice you, keeps walking to the next mob while it recharges, and holds while a named mob, someone's pet, a mob on the ignore list or outside the level band would be hit, or another player is near. Mobs already on you never count either way. Picking one sets gathering to where you stand and the search to anywhere near you.
+- A grab clicky that needs a target only targets a mob in sight, and walks up close to one in range but behind a wall or hill (it no longer stalls on "You cannot see your target").
+- Packs past 20: SwarmFarm keeps its own count of the mobs on you (the game's extended target list holds 20 at most), so pulling, the over-the-cap burn and the end of a burn all count the whole pack.
+- Mobs to gather goes up to 400, Burn at once above to 500, the search range to 5000.
+- Fixed: out of a group, "Skip mobs with another player near" counted you as that player, so mobs close to you were never picked to pull.
+- The dashboard shows the mobs on the game's list next to the whole count, and what the grab clicky did last (hit, recharging, or why it holds).
+
 ## 0.1.0
 
 First version.

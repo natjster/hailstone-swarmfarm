@@ -108,9 +108,14 @@ end
 local default_tlo = M.tlo({}) -- out of the game: every value nil
 mq.TLO = default_tlo
 local defaults = { bind = mq.bind, delay = mq.delay, init = mq.imgui.init }
-hs.player = function() return { xtarget_slots = 0 } end
-hs.xtarget = function() return nil end
-hs.item = function() return nil end
+local hs_defaults = {
+    player = function() return { xtarget_slots = 0 } end,
+    xtarget = function() return nil end,
+    item = function() return nil end,
+    spawns = function() return {} end,
+    spell = function() return nil end,
+}
+for k, f in pairs(hs_defaults) do hs[k] = f end
 
 function M.reset()
     mq.now = 0
@@ -119,6 +124,7 @@ function M.reset()
     mq.TLO = default_tlo
     mq.bind, mq.delay, mq.imgui.init = defaults.bind, defaults.delay, defaults.init
     hs.used, hs.chat_lines = {}, {}
+    for k, f in pairs(hs_defaults) do hs[k] = f end
     M.press, M.depth, M.texts = {}, 0, {}
 end
 
@@ -132,6 +138,13 @@ function M.world(o)
         me = { id = 1, x = 0, y = 0, z = 0, hp = 100, mana = 100, endurance = 100, dead = false, casting = false,
             sitting = false, moving = false, free_slots = 20, coin = 0 },
         haters = {},
+        xt = {},         -- the game's list (on_me); fresh() copies it to haters
+        xt_slots = 20,
+        npcs = {},       -- what scan() lists: {id, name, level, x, y, z, owned}
+        players = {},    -- other players near: {id, x, y, z}
+        named_ids = {},  -- id -> true: named
+        hidden = {},     -- id -> true: out of sight
+        grab = nil,      -- what grab_item() returns: {name, slot, ready_in, charges, max_charges, spell_info}
         target_id = 0,
         pet_id = 0,
         nav_active = false,
@@ -159,16 +172,69 @@ function M.world(o)
     function w.gem_of(name) return w.gems[name] end
     function w.item(name) return w.items[name] end
     function w.has_buff(name) return w.buffs[name] == true end
+    function w.scan()
+        w.scans = (w.scans or 0) + 1
+        return { me = { x = w.me.x, y = w.me.y, z = w.me.z }, npcs = w.npcs, players = w.players }
+    end
+    function w.named(id) return w.named_ids[id] == true end
+    function w.seen(id) return not w.hidden[id] end
+    function w.grab_item(name)
+        if w.grab and w.grab.name == name then return w.grab end
+        return nil
+    end
     return w
 end
 
--- Puts mobs on me: {id, dist} each.
+-- A mob in the zone for scan(): at (x, y), with mobs[id] kept in step for w.mob().
+function M.npc(w, id, x, y, o)
+    local n = { id = id, name = "a mob " .. id, level = 50, x = x, y = y, z = 0, owned = false }
+    for k, v in pairs(o or {}) do n[k] = v end
+    w.npcs[#w.npcs + 1] = n
+    w.mobs[id] = { dist = math.sqrt((x - w.me.x) ^ 2 + (y - w.me.y) ^ 2), alive = true }
+    return n
+end
+
+-- Moves a scan mob (and its w.mob distance).
+function M.move_npc(w, id, x, y)
+    for _, n in ipairs(w.npcs) do
+        if n.id == id then n.x, n.y = x, y end
+    end
+    if w.mobs[id] then w.mobs[id].dist = math.sqrt((x - w.me.x) ^ 2 + (y - w.me.y) ^ 2) end
+end
+
+-- Takes a mob out of the zone (it died).
+function M.kill_npc(w, id)
+    for i, n in ipairs(w.npcs) do
+        if n.id == id then table.remove(w.npcs, i) break end
+    end
+    if w.mobs[id] then w.mobs[id].alive = false end
+end
+
+-- A grab clicky: "pb" (every mob within `reach` of me), "aoe" or "single".
+function M.grab_item(w, kind, reach, radius)
+    local tt = ({ pb = 4, aoe = 8, single = 5 })[kind]
+    w.grab = { name = "Staff of Temperate Flux", slot = 13, ready_in = 0, charges = 0, max_charges = -1,
+        spell = 999, spell_info = { name = "Temperate Flux", target_type = tt,
+            range = kind == "pb" and 0 or reach, ae_range = kind == "pb" and reach or (radius or 0) } }
+    w.items["Staff of Temperate Flux"] = w.grab
+    return w.grab
+end
+
+-- Puts mobs on me, on the game's list: {id, dist} each.
 function M.on_me(w, list)
-    w.haters = {}
+    w.xt = {}
     for _, m in ipairs(list) do
-        w.haters[#w.haters + 1] = { id = m[1], name = "a mob " .. m[1], x = 0, y = 0, z = 0, dist = m[2] or 10 }
+        w.xt[#w.xt + 1] = { id = m[1], name = "a mob " .. m[1], x = 0, y = 0, z = 0, dist = m[2] or 10 }
         w.mobs[m[1]] = { dist = m[2] or 10, alive = true }
     end
+    M.fresh(w)
+end
+
+-- As a new read of the game would give it: the loop puts the whole pack in w.haters each tick
+-- (state_machine.track); the game's list is w.xt.
+function M.fresh(w)
+    w.haters = {}
+    for i, h in ipairs(w.xt) do w.haters[i] = h end
 end
 
 -- The real act (lib/act.lua) with recording fakes for sending.

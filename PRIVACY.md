@@ -19,7 +19,7 @@
 
 | Permission | Why |
 |---|---|
-| `read` | See your character, the mobs around you and your extended target list. |
+| `read` | See your character, the mobs and players in your zone, and your extended target list. |
 | `commands` | Add the `/swarmfarm` command. |
 | `target` | Target the mob it pulls or burns. |
 | `actions` | Cast, use AAs, disciplines and clickies, sing a melody, attack, switch the bandolier, hold the pet. |
@@ -34,7 +34,8 @@ All of this stays in memory while the add-on runs:
 
 - **Your character:** health, mana, endurance, position, whether you are casting, sitting or dead, free bag slots, your memorized spells, carried clickies, AA and discipline readiness, and your buffs — to run the farming loop and fill the rotation editor's pickers.
 - **Coin (carried + banked):** only the change while farming, for the PP/hr number on the dashboard.
-- **Nearby mobs and your extended target list:** to pick the nearest mob to pull and to count what is on you.
+- **The mobs and players in your zone, and your extended target list:** where they are, and the mobs' names and levels — to pick the nearest mob to pull, to see what a grab clicky would hit, to hold back while another player is near, and to count what is on you. Other players' names are only compared with your group's (your group is not "another player"); they are never kept, saved or shown.
+- **Your grab clicky's spell:** its range and whether it hits around you or around a target.
 - **Your character's, your server's and your group's names:** only to take them *out* of share text and the debug log, and to work out a short code for your character (below). They are never saved or shown.
 - **The server's `[swarmfarm]` rule:** a server can switch SwarmFarm off.
 

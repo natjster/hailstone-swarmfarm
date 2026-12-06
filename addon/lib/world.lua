@@ -43,7 +43,7 @@ function M.alive(id)
 end
 
 -- The mobs on me: the extended target list's auto-hater slots (type 1) holding a live spawn,
--- nearest first.
+-- nearest first, and how many slots the list has (the game allows 20 at most).
 local function read_haters()
     local TLO = mq.TLO
     local out = {}
@@ -65,7 +65,7 @@ local function read_haters()
         end
     end
     table.sort(out, function(a, b) return a.dist < b.dist end)
-    return out
+    return out, slots
 end
 
 -- ------------------------------------------------------------------ clickies
@@ -93,7 +93,8 @@ local item_at, item_missed = {}, {}
 
 local function click_info(it, slot, sub)
     return { name = it.name, slot = slot, sub = sub, ready_in = num(it.click_ready_in, 0),
-        charges = num(it.charges, 0), max_charges = num(it.click_max_charges, -1) }
+        charges = num(it.charges, 0), max_charges = num(it.click_max_charges, -1),
+        spell = num(it.click_spell, 0), recast = num(it.click_recast, 0) }
 end
 
 local function find_item(name, now)
@@ -133,6 +134,36 @@ function M.clicky_names()
         end
     end)
     table.sort(out)
+    return out
+end
+
+-- A click's spell, as the grab clicky needs it (grab.lua reads it): {name, target_type, range, ae_range}.
+local spells = {}
+local function spell_of(id)
+    if not id or id <= 0 then return nil end
+    if spells[id] == nil then
+        local s = hs.spell(id)
+        spells[id] = s and { name = s.name or "?", target_type = num(s.target_type, 0), range = num(s.range, 0),
+            ae_range = num(s.ae_range, 0) } or false
+    end
+    return spells[id] or nil
+end
+
+-- A spawn's name as the game keeps it ("a_skeleton03", "#Lord_Bob") as players see it ("a skeleton", "Lord Bob").
+function M.clean_name(raw)
+    local n = (raw or ""):gsub("^#", ""):gsub("_", " "):gsub("%d+$", "")
+    return n
+end
+
+-- My group's names (lower case): they are not "another player near".
+local function group_names()
+    local TLO = mq.TLO
+    local out = {}
+    for i = 1, 5 do
+        local m = TLO.Group.Member(i)
+        local n = m and m() and m.Name() or nil
+        if type(n) == "string" and n ~= "" then out[n:lower()] = true end
+    end
     return out
 end
 
@@ -180,7 +211,7 @@ function M.read()
     w.in_game = TLO.EverQuest.GameState() == "INGAME" and TLO.Me() ~= nil
     if not w.in_game then
         w.me = { hp = 100, mana = 100, endurance = 100, x = 0, y = 0, z = 0 }
-        w.haters = {}
+        w.haters, w.xt_slots = {}, 0
         w.zone = ""
         M.cast_state(nil)
         function w.alive() return false end
@@ -188,7 +219,7 @@ function M.read()
     end
     local me = TLO.Me
     w.zone = TLO.Zone.ShortName() or ""
-    w.haters = read_haters()
+    w.haters, w.xt_slots = read_haters()
     local max_mana = num(me.MaxMana(), 0)
     w.me = {
         id = num(me.ID(), 0),
@@ -226,31 +257,87 @@ function M.read()
         return mobs[id] or nil
     end
 
+    -- Every spawn in the zone, read in one go (hailstone.spawns) when asked, at most once a tick (the loop
+    -- asks at most every C.SCAN_MS): me = {x, y, z}; npcs = live NPCs {id, name, level, x, y, z, owned};
+    -- players = other players {id, x, y, z}: not me, not my group, not mercenaries. Coordinates as Me.X,
+    -- Me.Y and Me.Z give them (hailstone's are the other way round: x and y swapped).
+    local scanned
+    function w.scan()
+        if scanned then return scanned end
+        local p = hs.player()
+        local my_id = num(p and p.spawn_id, w.me.id)
+        local group = group_names()
+        local out = { me = { x = w.me.x, y = w.me.y, z = w.me.z }, npcs = {}, players = {} }
+        for _, s in ipairs(hs.spawns() or {}) do
+            if s.id ~= my_id and not s.corpse and not s.mercenary then
+                local x, y, z = num(s.y, 0), num(s.x, 0), num(s.z, 0)
+                if s.npc then
+                    -- Body type 11 is EQEmu's "no target" (portal and trigger NPCs).
+                    if num(s.body_type, 0) ~= 11 and num(s.hp_percent, 1) > 0 then
+                        out.npcs[#out.npcs + 1] = { id = s.id, name = M.clean_name(s.name), level = num(s.level, 0),
+                            x = x, y = y, z = z, owned = num(s.owner, 0) ~= 0 }
+                    end
+                elseif not group[(s.name or ""):lower()] then
+                    out.players[#out.players + 1] = { id = s.id, x = x, y = y, z = z }
+                end
+            end
+        end
+        scanned = out
+        return out
+    end
+
+    -- Whether I can see a spawn (nothing in between): a spell that needs a target fails without it
+    -- ("You cannot see your target"). True when the game cannot tell.
+    local seen = {}
+    function w.seen(id)
+        if seen[id] == nil then seen[id] = TLO.Spawn("id " .. id).LineOfSight() ~= false end
+        return seen[id]
+    end
+
+    -- Whether a spawn is named (the game's rule, as Spawn.Named has it).
+    local named = {}
+    function w.named(id)
+        if named[id] == nil then named[id] = TLO.Spawn("id " .. id).Named() == true end
+        return named[id]
+    end
+
     -- The nearest live NPCs that may be pulled, nearest (to me) first: within the radius of `around`
     -- (the start point) or of me, within the height band, targetable, and with no other player near
     -- when that is switched on. nav_pull.lua applies the rest of the rules.
+    --
+    -- "No other player near" is checked here, not with the search's nopcnear: out of a group, that
+    -- counts me as a player near every mob around me.
     function w.candidates(pp, around)
         local parts = { "npc targetable" }
         if around then
             parts[#parts + 1] = string.format("loc %.1f %.1f %.1f", around.x, around.y, around.z ~= 0 and around.z or 0.1)
         end
         parts[#parts + 1] = string.format("radius %d zradius %d", pp.radius, pp.zradius)
-        if pp.skip_near_players then parts[#parts + 1] = string.format("nopcnear %d", pp.player_radius) end
         local search = table.concat(parts, " ")
+        local players = pp.skip_near_players and w.scan().players or {}
+        local r2 = pp.player_radius * pp.player_radius
         local out = {}
-        for i = 1, C.MAX_CANDIDATES do
+        local i = 0
+        while #out < C.MAX_CANDIDATES and i < C.MAX_CANDIDATES * 3 do
+            i = i + 1
             local sp = TLO.NearestSpawn(i .. "," .. search)
             if not sp or not sp() then break end
-            -- Body type 11 is EQEmu's "no target" (portal and trigger NPCs).
-            if not dead(sp) and num(sp.BodyType(), 0) ~= 11 then
-                out[#out + 1] = {
-                    id = num(sp.ID(), 0),
-                    name = sp.CleanName() or "?",
-                    level = num(sp.Level(), 0),
-                    named = sp.Named() == true,
-                    owned = owned(sp),
-                    dist = num(sp.Distance3D(), 9999),
-                }
+            local c = {
+                id = num(sp.ID(), 0),
+                x = num(sp.X(), 0), y = num(sp.Y(), 0), z = num(sp.Z(), 0),
+            }
+            local near = false
+            for _, pl in ipairs(players) do
+                local dx, dy, dz = pl.x - c.x, pl.y - c.y, pl.z - c.z
+                if dx * dx + dy * dy + dz * dz < r2 then near = true break end
+            end
+            if not near and not dead(sp) and num(sp.BodyType(), 0) ~= 11 then
+                c.name = sp.CleanName() or "?"
+                c.level = num(sp.Level(), 0)
+                c.named = sp.Named() == true
+                c.owned = owned(sp)
+                c.dist = num(sp.Distance3D(), 9999)
+                out[#out + 1] = c
             end
         end
         return out
@@ -268,6 +355,14 @@ function M.read()
         if not name or name == "" then return nil end
         if items[name] == nil then items[name] = find_item(name, now) or false end
         return items[name] or nil
+    end
+
+    -- The grab clicky: the item (w.item) with its click's spell, or nil when it is not carried.
+    function w.grab_item(name)
+        local it = w.item(name)
+        if not it then return nil end
+        it.spell_info = spell_of(it.spell)
+        return it
     end
 
     -- Whether `e` (a rotation entry or buff) is ready, and why not.

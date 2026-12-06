@@ -9,6 +9,8 @@ A swarm-farming add-on for the [Hailstone](https://github.com/projecthailstone/h
 
 No waypoints, no coordinates to type: press **Start here** where you want to farm.
 
+With a **grab clicky** (an item that hits every mob in its range, like the Staff of Temperate Flux) it pulls far faster: it fires the clicky the moment a mob not yet on you is in range, without waiting for it to notice you, keeps walking to the next mob while the clicky recharges, and burns the whole pack (up to 400) where you stand.
+
 **Privacy first:** no network, no other programs, no chat, files only in its own folder. See [PRIVACY.md](PRIVACY.md).
 
 ## Install
@@ -22,7 +24,7 @@ Then type `/swarmfarm`, or open it from the Hailstone menu.
 1. Pick a profile at the top of the window. **DDD-Swarm** is a sample for a bard-style AE burn with Denon's Desperate Dirge; **Default** is empty. Entries your character does not have are skipped.
 2. On **Kill Rotation**, add what kills the pack: spells, songs, AAs, disciplines, clickies or a melody. Each entry fires only when its conditions hold (mobs on you, your health, mana, endurance, its own recast).
    Bard songs that keep playing after their cast bar (like Denon's Desperate Dirge) count as gone off once the bar ends; to sing again, or to cast anything else, SwarmFarm stops the song first (`/stopsong`). Give a song a wait before firing again to let it play on longer. When the pack is dead, a burn song still playing is stopped, so it does not pull mobs on its own; buff songs play on.
-3. On **Pull**, set **Mobs to gather** and how far to look.
+3. On **Pull**, set **Mobs to gather** and how far to look. Have a grab clicky? Pick it under **Grab clicky** (see below).
 4. Press **Dry run** first: it shows which mob it would pull, and sends nothing.
 5. Stand where you want to farm and press **Start here**.
 
@@ -33,7 +35,7 @@ It needs the zone's navigation mesh (Hailstone builds it as you explore; the Saf
 | State | What happens |
 |---|---|
 | `PREP` | Buffs back up, pet held, pull bandolier set. Rests first if you are low. |
-| `PULL_SWEEP` | Walks to the nearest mob it may pull (not named, not someone's pet, not near another player, in your level band, not on your ignore list); if it does not come after a few seconds, uses your pull action on it; gives up on mobs it cannot reach. Repeats until enough mobs are on you. |
+| `PULL_SWEEP` | Walks to the nearest mob it may pull (not named, not someone's pet, not near another player, in your level band, not on your ignore list); if it does not come after a few seconds, uses your pull action on it; gives up on mobs it cannot reach. Repeats until enough mobs are on you. With a [grab clicky](#grab-clicky), it fires that at every new mob in range instead and walks on. |
 | `GATHER_STACK` | Back to the start point (or stays put), fires the pre-burn entries, waits until most mobs are close or the settle time ends. |
 | `SWARM_BURN` | The Kill Rotation Queue, top to bottom, one action at a time, until nothing is on you. |
 | `LOOT` | Waits for the server to loot (Project Triune loots and sells for you). Stops if your bags are nearly full. |
@@ -41,6 +43,23 @@ It needs the zone's navigation mesh (Hailstone builds it as you explore; the Saf
 | `EMERGENCY_RECOVER` | Below the emergency health line: emergency entries, keeps killing, then **stops for good** once nothing is on you. |
 
 It also burns at once if more mobs than your cap are on you, burns early if your health drops while pulling, and stops at once if you die, leave the game or change zone.
+
+## Grab clicky
+
+Pick the item under **Pull → Grab clicky**. SwarmFarm reads from the item itself how it hits (every mob around you, around a target, or one mob) and how far; the Pull tab shows it. Picking one also sets **Gather the pack: where I stand** and **Look for mobs: anywhere near me** (change them back if you like).
+
+While pulling, with a grab clicky:
+
+- It walks toward the nearest mob not yet on you, only until it is in the clicky's range.
+- A clicky that needs a target only targets a mob you can see (no "You cannot see your target"); when the mob it walks to is in range but out of sight, it walks up close.
+- It **fires as soon as a mob not yet on you is in range**. Mobs already on you never count: they never set it off, and a named mob already on you does not hold it.
+- While the clicky **recharges** it keeps walking to the next mob; when the clicky is ready again, it fires on whatever new is in range.
+- It **holds** while a named mob, someone's pet, a mob on your ignore list or outside your level band would be hit too, or while another player is within your "player distance" (with **Skip mobs with another player near** on). A mob it cannot grab because of that is pulled the old way (walk up, wait for it, your pull action).
+- Once the pack reaches **Mobs to gather** (up to 400), it burns. Your **Burn early below health %** line still stops the pull and burns at once.
+
+The game's extended target list only holds 20 mobs, so SwarmFarm keeps its own count of the mobs on you: everything on that list plus every mob the clicky hit. A mob leaves the count when it dies, when it stays far away for 20 seconds, or when it never moved after the hit (it did not take it). The dashboard shows both numbers.
+
+Try **Dry run** first: it shows what the clicky would hit, or why it would hold, and sends nothing.
 
 ## Commands
 
@@ -57,8 +76,8 @@ It also burns at once if more mobs than your cap are on you, burns early if your
 
 ## The window
 
-- **Dashboard:** start/stop, the state, how many mobs are on you, platinum and PP/hr, kills/hr, the time split per phase, and the last things it did.
-- **Pull:** how many, where to look, what to skip, the pull action, a melody while pulling, the pet, gathering.
+- **Dashboard:** start/stop, the state, how many mobs are on you, what the grab clicky did last, platinum and PP/hr, kills/hr, the time split per phase, and the last things it did.
+- **Pull:** how many, where to look, what to skip, the grab clicky, the pull action, a melody while pulling, the pet, gathering.
 - **Kill Rotation:** the queue, with why each entry would or would not fire right now.
 - **Buffs & Recovery:** buffs kept up, resting, the loot wait, bandolier sets, the emergency line.
 - **Safety & Privacy:** what it does and does not do, its permissions, checks, the debug-log switch, profile sharing (share text and import), renaming.

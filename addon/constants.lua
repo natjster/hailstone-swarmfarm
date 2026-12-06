@@ -4,7 +4,7 @@ local M = {}
 
 M.NAME = "swarmfarm"
 M.TITLE = "SwarmFarm"
-M.VERSION = "0.1.0"
+M.VERSION = "0.2.0"
 
 -- What the add-on manifest asks for. The Safety & Privacy tab shows this list, and
 -- tools/privacy_audit.sh checks that the release workflow packs the same one.
@@ -64,5 +64,19 @@ M.MAX_PROFILES = 50
 M.MAX_ENTRIES = 40
 M.MAX_IGNORE = 200
 M.MAX_CANDIDATES = 12      -- nearest mobs looked at per scan
+
+-- Limits of the pull settings.
+M.MAX_TARGET = 400         -- "Mobs to gather"
+M.MAX_HARD_CAP = 500       -- "Burn at once above"
+M.MAX_RADIUS = 5000        -- "Range" (how far it looks)
+
+-- The pack: mobs on me beyond the 20 the game's extended target list holds (grab.lua).
+M.PACK_MAX = 600           -- mobs tracked at most
+M.PACK_FAR = 250           -- a tracked mob farther than this ...
+M.PACK_FAR_MS = 20000      -- ... for this long has lost interest
+M.PACK_STILL_MS = 6000     -- a mob hit this long ago that has not moved and is not next to me was not pulled
+M.PACK_STILL_MOVE = 3      -- "not moved": within this of where it was hit
+M.PACK_NEAR = 40           -- "next to me"
+M.PASS_MS = 20000          -- a mob walked past while the grab clicky recharged is not walked to again this long
 
 return M

@@ -44,7 +44,7 @@ M.FACTS = {
 }
 
 M.PERMISSIONS = {
-    { "read", "see your character, the mobs around you and your extended target list" },
+    { "read", "see your character, the mobs and players in your zone, and your extended target list" },
     { "commands", "add the /swarmfarm command" },
     { "target", "target the mob it pulls or burns" },
     { "actions", "cast, use AAs, discs and clickies, sing a melody, attack, switch the bandolier, hold the pet" },

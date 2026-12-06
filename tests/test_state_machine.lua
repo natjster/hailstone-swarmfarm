@@ -26,6 +26,7 @@ local function rig(p, dry)
     function r.step(ms)
         r.now = r.now + (ms or 100)
         r.act.dry = r.F.dry_run
+        fakes.fresh(r.w)
         SM.tick(r.F, r.w, r.P, r.act, r.now)
     end
     function r.run_until(state, max_ms)
@@ -60,7 +61,7 @@ function M.full_cycle(T)
     r.step()
     T.eq(r.used[1], "aa:Bigboom")
     -- The pack dies: loot, recover, prep.
-    r.w.haters = {}
+    fakes.on_me(r.w, {})
     T.yes(r.run_until(S.LOOT, 3000), "loot once clear")
     T.eq(r.F.pulls, 1)
     T.yes(r.run_until(S.RECOVER, 5000), "recover after the loot wait")
@@ -93,7 +94,7 @@ function M.emergency_then_stop(T)
     r.step()
     T.eq(r.F.state, S.EMERGENCY)
     T.yes(r.F.running)
-    r.w.haters = {}
+    fakes.on_me(r.w, {})
     r.step()
     T.no(r.F.running, "stops once the fight is over")
     T.has(r.F.status, "emergency")
@@ -231,7 +232,7 @@ function M.burn_song_stops_after_the_fight(T)
     T.yes(r.run_until(S.BURN, 5000))
     r.F.E.sang = true
     r.w.me.singing = "Denon's Desperate Dirge"
-    r.w.haters = {}
+    fakes.on_me(r.w, {})
     T.yes(r.run_until(S.LOOT, 3000))
     r.step() -- LOOT's first tick
     T.yes(fakes.sent(r.sent, "/stopsong"), "a burn song still playing is stopped")
@@ -246,7 +247,7 @@ function M.buff_song_plays_on_after_the_fight(T)
     T.yes(r.run_until(S.BURN, 5000))
     r.F.E.sang = true
     r.w.me.singing = "Selo's Accelerating Chorus"
-    r.w.haters = {}
+    fakes.on_me(r.w, {})
     T.yes(r.run_until(S.LOOT, 3000))
     r.step() -- LOOT's first tick
     T.eq(r.F.state, S.LOOT)
@@ -301,6 +302,187 @@ function M.casting_bar_holds_prep_but_a_playing_song_does_not(T)
     r2.w.me.casting = true
     r2.step()
     T.eq(r2.F.state, S.PREP)
+end
+
+-- ------------------------------------------------------------------ the grab clicky
+
+local function grab_rig(o, pb_reach)
+    local pr = profile(o or { pull = { target_count = 50, hard_cap = 100, grab_item = "Staff of Temperate Flux",
+        leash = "roam" }, gather = { at = "here" } })
+    local r = { F = SM.new(), w = fakes.world(), P = pr, now = 0 }
+    r.act, r.sent, r.used = fakes.act()
+    fakes.grab_item(r.w, "pb", pb_reach or 50)
+    function r.step(ms)
+        r.now = r.now + (ms or 100)
+        r.act.dry = r.F.dry_run
+        fakes.fresh(r.w)
+        SM.tick(r.F, r.w, r.P, r.act, r.now)
+    end
+    function r.run_until(state, max_ms)
+        local limit = r.now + (max_ms or 30000)
+        while r.F.state ~= state and r.now < limit do r.step(100) end
+        return r.F.state == state
+    end
+    function r.uses()
+        local n = 0
+        for _, l in ipairs(r.sent) do if l == "/useitem 13" then n = n + 1 end end
+        return n
+    end
+    return r
+end
+
+local function start(r, dry)
+    assert(SM.start(r.F, r.w, r.P, r.now, dry))
+    r.step() -- PREP -> PULL
+    r.step() -- PULL's first tick
+end
+
+function M.grab_fires_as_soon_as_a_mob_is_in_reach(T)
+    local r = grab_rig()
+    fakes.npc(r.w, 10, 30, 0)
+    fakes.npc(r.w, 11, 35, 5)
+    fakes.npc(r.w, 12, 200, 0) -- more to pull, out of reach
+    start(r)
+    T.eq(r.F.state, S.PULL)
+    T.eq(r.uses(), 1, "fired without walking up or waiting")
+    T.eq(r.F.K.n, 2)
+    r.step()
+    T.eq(#r.w.haters, 2, "both counted as on me")
+    for _ = 1, 10 do r.step() end
+    T.eq(r.uses(), 1, "not again: they are on me")
+end
+
+function M.grab_walks_to_the_nearest_new_mob(T)
+    local r = grab_rig()
+    fakes.npc(r.w, 10, 200, 0)
+    start(r)
+    T.eq(r.uses(), 0)
+    T.yes(fakes.sent(r.sent, "/nav id 10 distance=30"), "walks until it is well in reach")
+    fakes.move_npc(r.w, 10, 25, 0) -- arrived
+    r.step(500)
+    T.eq(r.uses(), 1)
+    T.yes(r.F.K.ids[10])
+end
+
+function M.grab_walks_on_while_it_recharges(T)
+    local r = grab_rig()
+    fakes.npc(r.w, 10, 30, 0)
+    fakes.npc(r.w, 11, 200, 0)
+    r.w.grab.ready_in = 10
+    start(r)
+    T.eq(r.uses(), 0)
+    for _ = 1, 10 do r.step() end
+    T.yes(r.F.passed[10], "walked past the one in reach")
+    T.yes(fakes.sent(r.sent, "/nav id 11 distance=30"), "on to the next")
+    -- Ready again: it fires on what is in reach.
+    r.w.grab.ready_in = 0
+    r.step(500)
+    T.eq(r.uses(), 1)
+    T.eq(next(r.F.passed), nil, "past mobs may be walked to again")
+end
+
+function M.grab_waits_when_only_walked_past_mobs_are_left(T)
+    local r = grab_rig()
+    fakes.npc(r.w, 10, 30, 0)
+    r.w.grab.ready_in = 10
+    start(r)
+    for _ = 1, 15 do r.step() end
+    T.eq(r.F.state, S.PULL, "does not give up on the pull")
+    T.has(r.F.status, "Waiting for Staff of Temperate Flux")
+end
+
+function M.grab_holds_for_a_named_mob_and_pulls_the_old_way(T)
+    local r = grab_rig()
+    fakes.npc(r.w, 10, 30, 0)
+    fakes.npc(r.w, 9, 40, 0, { name = "Lord Bob" })
+    r.w.named_ids[9] = true
+    start(r)
+    r.step(500)
+    T.eq(r.uses(), 0)
+    T.has(r.F.grab.hold, "Lord Bob")
+    r.step()
+    T.yes(fakes.sent(r.sent, "/nav id 10 distance=15"), "walks up to it as without the clicky")
+end
+
+function M.grab_holds_while_a_player_is_near(T)
+    local r = grab_rig()
+    fakes.npc(r.w, 10, 30, 0)
+    r.w.players = { { id = 77, x = 50, y = 0, z = 0 } }
+    start(r)
+    r.step(500)
+    T.eq(r.uses(), 0)
+    T.eq(r.F.grab.hold, "a player is near")
+end
+
+function M.grab_gathers_a_pack_bigger_than_the_games_list(T)
+    local r = grab_rig({ pull = { target_count = 30, hard_cap = 100, grab_item = "Staff of Temperate Flux", leash = "roam" },
+        gather = { at = "here", settle_s = 60 } })
+    for i = 1, 30 do fakes.npc(r.w, 100 + i, 20 + (i % 5), i % 7) end
+    fakes.npc(r.w, 500, 200, 0) -- more to pull, out of reach
+    start(r)
+    T.eq(r.uses(), 1)
+    T.eq(r.F.K.n, 30)
+    r.step()
+    T.eq(r.F.state, S.GATHER, "30 on me, though the game's list holds 20")
+    T.has(r.F.events[#r.F.events].text, "30 mobs on me")
+    T.no(fakes.sent(r.sent, "/nav locxyz 0 0 0"), "burns where it stands")
+end
+
+function M.grab_burn_lasts_until_the_whole_pack_is_dead(T)
+    local r = grab_rig({ pull = { target_count = 25, hard_cap = 100, grab_item = "Staff of Temperate Flux", leash = "roam" },
+        gather = { at = "here", settle_s = 0 } })
+    for i = 1, 25 do fakes.npc(r.w, 100 + i, 10, 0) end
+    start(r)
+    T.yes(r.run_until(S.BURN, 3000))
+    for i = 1, 24 do fakes.kill_npc(r.w, 100 + i) end
+    for _ = 1, 30 do r.step() end
+    T.eq(r.F.state, S.BURN, "one is left")
+    T.eq(#r.w.haters, 1)
+    fakes.kill_npc(r.w, 125)
+    T.yes(r.run_until(S.LOOT, 3000))
+end
+
+function M.grab_over_the_cap_burns_at_once(T)
+    local r = grab_rig({ pull = { target_count = 50, hard_cap = 60, grab_item = "Staff of Temperate Flux", leash = "roam" } })
+    for i = 1, 70 do fakes.npc(r.w, 100 + i, 10, 0) end
+    start(r)
+    r.step()
+    T.eq(r.F.state, S.BURN)
+end
+
+function M.grab_dry_run_sends_nothing(T)
+    local r = grab_rig()
+    fakes.npc(r.w, 10, 30, 0)
+    start(r, true)
+    for _ = 1, 10 do r.step() end
+    T.eq(#r.sent, 0)
+    T.eq(r.F.K.n, 0)
+    T.has(r.F.status, "would hit 1 new mob")
+end
+
+function M.grab_clicky_not_carried_pulls_one_by_one(T)
+    local r = grab_rig()
+    r.w.grab = nil
+    r.w.cands = { { id = 10, name = "a bat", dist = 100 } }
+    r.w.mobs[10] = { dist = 100, alive = true }
+    start(r)
+    T.eq(r.F.grab_why, "not carried")
+    T.yes(fakes.sent(r.sent, "/nav id 10 distance=15"))
+end
+
+function M.grab_targeted_clicky_walks_closer_when_out_of_sight(T)
+    local r = grab_rig()
+    fakes.grab_item(r.w, "single", 150)
+    fakes.npc(r.w, 10, 80, 0)
+    r.w.hidden[10] = true -- behind a wall
+    start(r)
+    r.step(500)
+    T.eq(r.uses(), 0, "never fires at a mob it cannot see")
+    T.yes(fakes.sent(r.sent, "/nav id 10 distance=15"), "walks around to it")
+    r.w.hidden[10] = nil
+    r.step(500)
+    T.eq(r.uses(), 1)
+    T.yes(fakes.sent(r.sent, "/target id 10"))
 end
 
 return M

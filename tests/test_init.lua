@@ -82,4 +82,51 @@ function M.dry_run_sends_nothing(T)
     T.eq(#fakes.hs.used, 0)
 end
 
+function M.grab_clicky_end_to_end(T)
+    fakes.mq.TLO = in_game()
+    fakes.hs.item = function(slot, sub)
+        if slot == 13 and sub == nil then
+            return { name = "Staff of Temperate Flux", click_spell = 4321, click_ready_in = 0, charges = 0,
+                click_max_charges = -1, click_recast = 12 }
+        end
+        return nil
+    end
+    fakes.hs.spell = function(id)
+        if id == 4321 then return { name = "Temperate Flux", target_type = 4, range = 0, ae_range = 45 } end
+        return nil
+    end
+    -- Me at Me.X 10, Me.Y 20 (the game's own x and y are the other way round); a mob 15 away.
+    fakes.hs.spawns = function()
+        return {
+            { id = 1, name = "Bobbo", npc = false, x = 20, y = 10, z = 3 },
+            { id = 40, name = "a_skeleton01", npc = true, level = 40, x = 35, y = 10, z = 3, owner = 0, hp_percent = 100 },
+        }
+    end
+    local h = run({
+        [2] = function(h)
+            fakes.press["Staff of Temperate Flux"] = true -- picked in the Pull tab
+            h.draw()
+            fakes.press = {}
+        end,
+        [3] = function(h) h.command("start") end,
+        [10] = function(h) h.draw() end,
+        [12] = function(h) h.command("stop") end,
+        [14] = function(h) h.command("unload") end,
+    })
+    T.eq(h.n, 14)
+    local used = false
+    for _, line in ipairs(fakes.mq.sent) do
+        T.eq(act_mod.check(line), nil, line)
+        if line == "/useitem 13" then used = true end
+    end
+    T.yes(used, "the staff fired on the mob in reach")
+    for _, line in ipairs(fakes.hs.chat_lines) do T.no(line:find("^%[SwarmFarm%] Error"), line) end
+    local saved = fakes.mq.pickled["swarmfarm/profiles.lua"]
+    local any = false
+    for _, p in pairs(saved.list) do
+        if type(p) == "table" and p.pull and p.pull.grab_item == "Staff of Temperate Flux" then any = true end
+    end
+    T.yes(any, "the pick was saved")
+end
+
 return M
