@@ -1,5 +1,5 @@
 -- SwarmFarm for the Hailstone client: pulls the nearest mobs until enough are on you, gathers them,
--- burns them down with your Kill Rotation Queue, waits for the loot, rests, and goes again.
+-- burns them down with your abilities list, waits for the loot, rests, and goes again.
 --
 --   /swarmfarm            open or close the window
 --   /swarmfarm start      start farming here (this spot becomes the start point)
@@ -76,7 +76,7 @@ local app = {
     why = { rotation = {} },
     pickers = { gems = {}, clickies = {} },
     checks = {},
-    text = { state = "", pack = "", camp = "", preview = "" },
+    text = { state = "", pack = "", camp = "", preview = "", problem = nil },  -- problem: why Start did not start
     requests = {},
 }
 
@@ -150,6 +150,15 @@ function app.add_preset()
     p.name = config.unique_name(store.list, preset.name)
     if not p.name then return nil end
     return add_profile(p)
+end
+
+-- The sample profile: switches to it, or adds it when there is none. Returns its name.
+function app.use_sample()
+    if store.list[preset.name] then
+        app.select_profile(preset.name)
+        return preset.name
+    end
+    return app.add_preset()
 end
 
 function app.rename_profile(new)
@@ -229,14 +238,19 @@ local last_w = nil
 local function handle(what, now)
     local F, w = app.F, last_w
     if what == "start" or what == "dryrun" then
+        -- Why it did not start shows next to the Start button, and in the chat window.
+        local why
         if not introspect.server_allows() then
-            log("This server has switched SwarmFarm off.")
-            return
+            why = "This server has switched SwarmFarm off."
+        elseif not (w and w.in_game) then
+            why = "Not started: you are not in the game yet."
+        else
+            app.A.dry = what == "dryrun"
+            local ok, err = SM.start(F, w, app.P, now, what == "dryrun")
+            if not ok then why = "Not started: " .. err end
         end
-        if not w then return end
-        app.A.dry = what == "dryrun"
-        local ok, why = SM.start(F, w, app.P, now, what == "dryrun")
-        if not ok then log("Not started: " .. why) end
+        app.text.problem = why
+        if why then log(why) end
     elseif what == "stop" then
         SM.stop(F, app.A, now, nil)
     elseif what == "camp" then
@@ -259,11 +273,11 @@ end
 
 local function update_text(w)
     local F, P, t = app.F, app.P, app.text
-    t.state = "State: " .. F.state .. (F.dry_run and F.running and " (dry run)" or "")
-        .. (F.singing and ("   - song playing: " .. F.singing) or "")
+    t.state = (C.STATE_LABEL[F.state] or F.state) .. (F.dry_run and F.running and " (dry run)" or "")
+    t.song = F.singing and ("Song playing: " .. F.singing) or nil
     local listed = w.on_list or #w.haters
-    t.pack = string.format("On me: %d of %d   (%d on the game's list; burn at once above %d)", #w.haters,
-        P.pull.target_count, listed, P.pull.hard_cap)
+    t.pack = string.format("Mobs on you: %d of %d", #w.haters, P.pull.target_count)
+        .. (listed ~= #w.haters and string.format("   (%d on the game's list)", listed) or "")
     -- The grab clicky: what it is, and what it did last.
     local name = P.pull.grab_item
     t.grab, t.grab_info, t.grab_ok = nil, nil, false
@@ -302,7 +316,7 @@ local function update_text(w)
     end
 end
 
--- Why each rotation entry would or would not fire now, for the Kill Rotation tab.
+-- Why each ability would or would not fire now, for the Abilities tab.
 local function update_why(w, now)
     local why = {}
     for i, e in ipairs(app.P.rotation) do

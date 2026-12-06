@@ -64,9 +64,13 @@ function fake_ui.PushID() M.depth = M.depth + 1 end
 function fake_ui.PopID() M.depth = M.depth - 1 end
 function fake_ui.PushTextWrapPos() M.depth = M.depth + 1 end
 function fake_ui.PopTextWrapPos() M.depth = M.depth - 1 end
+function fake_ui.BeginPopup() M.depth = M.depth + 1 return true end
+function fake_ui.EndPopup() M.depth = M.depth - 1 end
+function fake_ui.CollapsingHeader() return true end  -- every folded section drawn, so every one is tested
 function fake_ui.Button(label) return M.press[label] == true end
 fake_ui.SmallButton = fake_ui.Button
 function fake_ui.Selectable(label) return M.press[label] == true end
+function fake_ui.MenuItem(label) return M.press[label] == true end
 function fake_ui.Checkbox(_, v) return v, false end
 function fake_ui.SliderInt(_, v) assert(math.type(v) == "integer" or v % 1 == 0, "SliderInt needs a whole number") return v, false end
 function fake_ui.SliderFloat(_, v) assert(type(v) == "number", "SliderFloat needs a number") return v, false end

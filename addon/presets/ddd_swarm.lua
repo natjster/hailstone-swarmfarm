@@ -1,7 +1,7 @@
 -- The "DDD-Swarm" sample profile: a bard-style open-area farm that gathers a pack, then burns it
 -- down with Denon's Desperate Dirge (Umbral Plains was its first home, but nothing here is tied to
 -- one zone). Every entry is looked up on the character when it would fire: an entry the character
--- does not have shows "not found" on the Kill Rotation tab and is skipped, never sent blindly.
+-- does not have shows "not found" on the Abilities tab and is skipped, never sent blindly.
 -- Edit it in game; it is only a starting point. Data only.
 
 return {

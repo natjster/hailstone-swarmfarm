@@ -28,19 +28,19 @@ Never add any of these to a `.lua` file or the add-on manifest:
 
 ### Least-privilege manifest
 - Permissions: `read,commands,target,actions,move,ui` (`M.CAPS` in `addon/constants.lua`). Ask only for what the code uses; when a feature goes, its permission goes in the same change.
-- `PRIVACY.md`, `README.md`, the Safety & Privacy tab (`addon/introspect.lua`) and `.github/workflows/release.yml` must name the same list. `tools/privacy_audit.sh` checks this.
+- `PRIVACY.md`, `README.md`, the Privacy tab (`addon/introspect.lua`) and `.github/workflows/release.yml` must name the same list. `tools/privacy_audit.sh` checks this.
 
 ## 2. Repository layout
 
 - `addon/init.lua` — entry point: the loop (`mq.delay(100)`, every tick in `pcall`), `/swarmfarm`, the Hailstone menu entry, profiles, saving.
 - Pure modules (no Hailstone globals, offline-testable): `constants.lua`, `config.lua`, `state_machine.lua`, `nav_pull.lua`, `grab.lua` (the grab clicky and the pack of mobs on me), `combat_engine.lua`, `loot_cycle.lua`, `telemetry.lua`, `lib/json.lua`, `lib/redact.lua`, `lib/guard.lua`, `presets/*.lua` (data only).
-- Game side: `lib/world.lua` (reads the game, sends nothing), `lib/act.lua` (the command gate), `lib/storage.lua` (the only file access), `introspect.lua` (server rule, mesh, the Safety tab's facts).
-- `ui.lua` — the `mq.imgui` window. It edits settings and queues requests (`app.request`); the loop carries them out. Draw text with `ui.Text` (never as a format string); pass whole numbers to `ui.SliderInt`.
+- Game side: `lib/world.lua` (reads the game, sends nothing), `lib/act.lua` (the command gate), `lib/storage.lua` (the only file access), `introspect.lua` (server rule, mesh, the Privacy tab's facts).
+- `ui.lua` — the `mq.imgui` window: three tabs (Farm, Abilities, Privacy) and a Profile options menu. Keep the Farm tab short: only what most players change shows; the rest goes in a folded section (`ui.CollapsingHeader`). It edits settings and queues requests (`app.request`); the loop carries them out. Draw text with `ui.Text` (never as a format string); pass whole numbers to `ui.SliderInt`.
 - `tests/` — `run_tests.lua` and its suites; `fakes.lua` fakes `mq`, `hailstone`, `ui` and the world.
 
 ## 3. Hailstone engineering rules
 
-- **Verify before coding:** check `mq` bindings, `ui` widgets and manifest keys against `projecthailstone/hailstone-client` (`src/mq/lua_mq.cpp`, `src/mq/lua_hailstone.cpp`, `src/ui/lua/lua_imgui.cpp`, `src/plugin/policy.cpp`). Do not assume desktop MacroQuest APIs exist unchanged. Known: `/nav locxyz x y z`, `/nav id N distance=D`, `NearestSpawn("N,search")`, `ui.Begin` returns `visible, open`, no `InputInt`.
+- **Verify before coding:** check `mq` bindings, `ui` widgets and manifest keys against `projecthailstone/hailstone-client` (`src/mq/lua_mq.cpp`, `src/mq/lua_hailstone.cpp`, `src/ui/lua/lua_imgui.cpp`, `src/plugin/policy.cpp`). Do not assume desktop MacroQuest APIs exist unchanged. Known: `/nav locxyz x y z`, `/nav id N distance=D`, `NearestSpawn("N,search")`, `ui.Begin` returns `visible, open`, no `InputInt`, no `RadioButton`; `ui.CollapsingHeader(label [, flags])`, `ui.BeginPopup`/`ui.EndPopup`, `ui.MenuItem(label [, selected [, enabled]])` exist.
 - **Lua 5.5:** no `io`, `load`, `string.dump`; `os` has only `clock`, `time`, `date`, `difftime`.
 - **Never block:** a script that does not yield within 5 s is stopped. Only `mq.delay` in the main loop.
 - **Paced:** spawn search and the zone scan (`hailstone.spawns`, `w.scan`) at most every 500 ms (`C.SCAN_MS`), dashboard strings rebuilt every 500 ms; nothing heavy in the draw callback.
@@ -53,7 +53,7 @@ Before marking any task or PR complete, run and confirm all of these:
 1. **Forbidden pattern scan** over all `.lua` files — zero matches:
    `grep -rnE "os\.execute|io\.popen|package\.loadlib|ffi\.|loadstring|dofile|http://|https://|socket|curl|wget|webhook|os\.getenv" --include="*.lua" .`
 2. **Path safety:** file access only in `lib/storage.lua`, through its fixed relative names.
-3. **Manifest & docs sync:** the permissions match across `constants.lua`, `release.yml`, `PRIVACY.md`, `README.md` and the Safety & Privacy tab.
+3. **Manifest & docs sync:** the permissions match across `constants.lua`, `release.yml`, `PRIVACY.md`, `README.md` and the Privacy tab.
 4. **Silent chat:** no `/tell`, `/gu`, `/ooc`, `/shout`, `/say` (or any chat command) in the code; the gate's `VERBS` holds none.
 5. **Tests:** `python tools/run_tests.py` (or `lua tests/run_tests.lua`) passes, and `bash tools/privacy_audit.sh` prints PASS (it runs checks 1–4).
 6. Include a brief **Privacy Audit Pass** note in the final response confirming checks 1–4 passed.

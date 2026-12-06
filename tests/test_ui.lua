@@ -22,7 +22,7 @@ local function app()
         why = { rotation = { "ready", "needs 4 mobs" } },
         pickers = { gems = { "Selo's Accelerating Chorus" }, clickies = { "Shadowsong Cloak" } },
         checks = { { label = "The server allows SwarmFarm", ok = true, note = "" }, { label = "Mesh", ok = false, note = "x" } },
-        text = { state = "State: IDLE", pack = "On me: 0", camp = "Start point", preview = "" },
+        text = { state = "Stopped", pack = "Mobs on you: 0 of 8", camp = "Start point", preview = "" },
         requests = {},
         changed = 0,
         log = function(m) print("    log: " .. tostring(m)) end,
@@ -36,6 +36,7 @@ local function app()
     function a.new_profile() end
     function a.clone_profile() end
     function a.add_preset() return "x" end
+    function a.use_sample() a.sampled = true return "DDD-Swarm" end
     function a.rename_profile() return false, "no" end
     function a.delete_profile() return false, "no" end
     return a
@@ -68,21 +69,81 @@ function M.buttons_queue_requests(T)
     T.eq(a.requests[1], "start")
 end
 
-function M.add_entry_button(T)
+function M.add_ability_button(T)
     local a = app()
     local before = #a.P.rotation
-    fakes.press["Add an entry"] = true
+    fakes.press["Add an ability"] = true
     ui_mod.new(a):render()
     T.eq(#a.P.rotation, before + 1)
     T.yes(a.changed > 0)
 end
 
-function M.export_button_fills_the_box(T)
+function M.share_menu_fills_the_box(T)
     local a = app()
-    fakes.press["Make share text for DDD-Swarm"] = true
+    fakes.press["Share this profile"] = true
     local w = ui_mod.new(a)
     w:render()
+    T.eq(w.panel, "share")
     T.has(w.export_text, config.EXPORT_PREFIX)
+    T.eq(fakes.depth, 0)
+end
+
+-- Every profile tool opens its panel and draws balanced.
+function M.every_profile_panel_draws(T)
+    for _, item in ipairs({ "Rename this profile", "Import a shared profile", "Delete this profile" }) do
+        fakes.reset()
+        local a = app()
+        fakes.press[item] = true
+        local w = ui_mod.new(a)
+        w:render()
+        T.yes(w.panel ~= nil, item)
+        T.eq(w.guard:error_count(), 0, item)
+        T.eq(fakes.depth, 0, item)
+    end
+end
+
+function M.delete_asks_first(T)
+    local a = app()
+    local deleted = false
+    function a.delete_profile() deleted = true return true end
+    fakes.press["Delete this profile"] = true
+    local w = ui_mod.new(a)
+    w:render()
+    T.no(deleted, "the menu only asks")
+    fakes.press = { ["Delete it##sf_do_delete"] = true }
+    w:render()
+    T.yes(deleted)
+    T.eq(w.panel, nil)
+end
+
+function M.empty_profile_shows_getting_started(T)
+    local a = app()
+    a.P.rotation = {}
+    fakes.press["Use the DDD-Swarm sample##sf_sample"] = true
+    local w = ui_mod.new(a)
+    w:render()
+    T.yes(a.sampled, "the sample button switches profile")
+    local seen = false
+    for _, t in ipairs(fakes.texts) do if t == "Getting started" then seen = true end end
+    T.yes(seen)
+end
+
+function M.no_getting_started_with_abilities(T)
+    local a = app()
+    ui_mod.new(a):render()
+    for _, t in ipairs(fakes.texts) do T.no(t == "Getting started") end
+end
+
+function M.problems_show_next_to_start(T)
+    local a = app()
+    a.text.problem = "Not started: you are dead"
+    a.checks = { { label = "This zone has a navigation mesh", ok = false, note = "", problem = "No map here." } }
+    ui_mod.new(a):render()
+    local found = 0
+    for _, t in ipairs(fakes.texts) do
+        if t == a.text.problem or t == "No map here." then found = found + 1 end
+    end
+    T.eq(found, 2)
 end
 
 function M.closed_window_draws_nothing(T)
@@ -108,6 +169,7 @@ end
 function M.draws_the_grab_clicky_lines(T)
     local a = app()
     a.P.pull.grab_item = "Staff of Temperate Flux"
+    a.F.running = true -- what it did last shows while farming
     a.text.grab = "Staff of Temperate Flux: ready; held: a player is near"
     a.text.grab_info = "Staff of Temperate Flux: hits every mob within 45 of you (Temperate Flux); ready"
     a.text.grab_ok = true

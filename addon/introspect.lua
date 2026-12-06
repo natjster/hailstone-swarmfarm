@@ -1,4 +1,4 @@
--- SwarmFarm: what this client and server allow, for the Safety & Privacy tab and the Start button.
+-- SwarmFarm: what this client and server allow, for the Privacy tab and the Farm tab's Start button.
 -- Read only, and only about the game: the server's SwarmFarm rule, whether the zone has a navigation
 -- mesh, and whether the client answers the calls SwarmFarm uses.
 
@@ -19,17 +19,23 @@ end
 -- One line per check: {label, ok, note}.
 function M.checks()
     local out = {}
-    local function add(label, ok, note) out[#out + 1] = { label = label, ok = ok, note = note or "" } end
-    add("The server allows SwarmFarm", M.server_allows(), "[swarmfarm] enabled in the server's rules")
+    -- `problem`: what the Farm tab says, next to Start, when the check fails.
+    local function add(label, ok, note, problem)
+        out[#out + 1] = { label = label, ok = ok, note = note or "", problem = problem }
+    end
+    add("The server allows SwarmFarm", M.server_allows(), "[swarmfarm] enabled in the server's rules",
+        "This server has switched SwarmFarm off.")
     local nav = mq.TLO.Navigation
     local mesh = nav and nav.MeshLoaded() == true
-    add("This zone has a navigation mesh", mesh, mesh and "" or "pulls need one; Hailstone builds it as you explore")
+    add("This zone has a navigation mesh", mesh, mesh and "" or "pulls need one; Hailstone builds it as you explore",
+        "This zone has no navigation map yet, so SwarmFarm cannot walk to mobs. Hailstone builds one as you explore.")
     local okx = pcall(hs.xtarget, 1)
-    add("The extended target list can be read", okx, okx and "" or "kills and the pack size come from it")
+    add("The extended target list can be read", okx, okx and "" or "kills and the pack size come from it",
+        "The extended target list cannot be read, so SwarmFarm cannot count the mobs on you.")
     return out
 end
 
--- The facts the Safety & Privacy tab lists. They describe the code in this folder; the privacy audit
+-- The facts the Privacy tab lists. They describe the code in this folder; the privacy audit
 -- (tools/privacy_audit.sh) keeps them true.
 M.FACTS = {
     "No network: SwarmFarm never connects anywhere, and has no updater of its own (the add-on store updates it).",

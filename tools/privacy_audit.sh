@@ -8,7 +8,7 @@
 #   4. The add-on calls only what its permissions cover, through the places meant for it:
 #      mq.cmd and hailstone.use_ability only in lib/act.lua (the command gate), files only in
 #      lib/storage.lua, and no chat command anywhere.
-#   5. The manifest's permissions, PRIVACY.md and the Safety & Privacy tab name the same list.
+#   5. The manifest's permissions, PRIVACY.md and the Privacy tab name the same list.
 #
 # Inside a git work tree it checks tracked and untracked (not ignored) files; outside one, every file.
 set -uo pipefail # no -e: grep's exit status (0 match, 1 none, 2+ error) is checked by hand
@@ -113,8 +113,8 @@ grep -qF "$caps" PRIVACY.md || { echo "FAIL: PRIVACY.md does not name the permis
 grep -qF "$caps" README.md || { echo "FAIL: README.md does not name the permissions $caps (check 5)."; exit 1; }
 for cap in ${caps//,/ }; do
     grep -qE "\{ \"$cap\"," addon/introspect.lua \
-        || { echo "FAIL: the Safety & Privacy tab does not explain the permission $cap (check 5)."; exit 1; }
+        || { echo "FAIL: the Privacy tab does not explain the permission $cap (check 5)."; exit 1; }
 done
-echo "  5. manifest, PRIVACY.md, README.md and the Safety & Privacy tab agree: $caps"
+echo "  5. manifest, PRIVACY.md, README.md and the Privacy tab agree: $caps"
 
 echo "PASS: Privacy & hygiene audit succeeded."

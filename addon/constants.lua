@@ -4,9 +4,9 @@ local M = {}
 
 M.NAME = "swarmfarm"
 M.TITLE = "SwarmFarm"
-M.VERSION = "0.2.0"
+M.VERSION = "0.3.0"
 
--- What the add-on manifest asks for. The Safety & Privacy tab shows this list, and
+-- What the add-on manifest asks for. The Privacy tab shows this list, and
 -- tools/privacy_audit.sh checks that the release workflow packs the same one.
 M.CAPS = "read,commands,target,actions,move,ui"
 
@@ -32,19 +32,32 @@ M.PHASE_OF = {
     LOOT = "loot",
     RECOVER_WAIT = "recover",
 }
+-- What the window calls each state.
+M.STATE_LABEL = {
+    IDLE = "Stopped",
+    PREP = "Getting ready",
+    PULL_SWEEP = "Pulling",
+    GATHER_STACK = "Gathering the pack",
+    SWARM_BURN = "Burning",
+    LOOT = "Looting",
+    RECOVER_WAIT = "Resting",
+    EMERGENCY_RECOVER = "EMERGENCY",
+}
 M.PHASES = { "pull", "gather", "burn", "loot", "recover" }
 M.PHASE_LABEL = { pull = "Pull", gather = "Gather", burn = "Burn", loot = "Loot", recover = "Recover / wait" }
 
--- Kill Rotation Queue entries.
+-- The abilities list (the Kill Rotation Queue) entries.
 M.ENTRY_KINDS = { "spell", "song", "aa", "disc", "item", "melody" }
 M.ENTRY_KIND_LABEL = { spell = "Spell", song = "Song", aa = "AA", disc = "Discipline", item = "Clicky item",
-    melody = "Melody (gems)" }
+    melody = "Bard melody (gem numbers)" }
 M.ENTRY_PHASES = { "pre_burn", "burn", "emergency", "recover" }
-M.ENTRY_PHASE_LABEL = { pre_burn = "Pre-burn (pack settling)", burn = "Burn", emergency = "Emergency",
-    recover = "Recovery" }
+M.ENTRY_PHASE_LABEL = { pre_burn = "Before the fight (while the pack bunches up)", burn = "During the fight",
+    emergency = "Emergency (below the emergency health line)", recover = "While resting" }
+M.ENTRY_PHASE_SHORT = { pre_burn = "before the fight", burn = "during the fight", emergency = "emergency",
+    recover = "while resting" }
 
 M.BURN_MODES = { "rotation", "passive" }
-M.BURN_MODE_LABEL = { rotation = "Kill Rotation Queue", passive = "Passive (melee / riposte / damage shield)" }
+M.BURN_MODE_LABEL = { rotation = "With my abilities list", passive = "Let them hit me (melee, riposte, damage shield)" }
 M.LEASH_MODES = { "camp", "roam" }
 M.LEASH_LABEL = { camp = "Around my start point", roam = "Anywhere near me" }
 M.GATHER_AT = { "camp", "here" }

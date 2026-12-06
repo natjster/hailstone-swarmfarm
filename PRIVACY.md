@@ -46,7 +46,7 @@ Only in SwarmFarm's own config folder (`scripts/config/swarmfarm/`), only these 
 | File | Holds |
 |---|---|
 | `settings.lua` | Whether the window is open, the debug-log switch, and which profile each character last used. Characters are stored as a short code (`c1a2b3c4d`) worked out from server and character name — never the names. |
-| `profiles.lua` | Your profiles: pull settings, the Kill Rotation Queue, buffs, rest and safety settings, notes. |
+| `profiles.lua` | Your profiles: pull settings, the abilities list, buffs, rest and safety settings, notes. |
 | `debug_log.lua` | Only when you switch the debug log on: SwarmFarm's own last 200 lines, with names and folder paths removed. Rewritten, never appended. |
 
 The file names are fixed in `addon/lib/storage.lua`; nothing you type ever becomes part of a file name or path. The files are read back as plain data in an empty environment (`loadfile(path, "t", {})`), so they can never run code.
@@ -61,7 +61,7 @@ The file names are fixed in `addon/lib/storage.lua`; nothing you type ever becom
 
 ## Safe profile sharing
 
-**Make share text** (Safety & Privacy tab) turns the current profile into one line of text you can paste on Discord or GitHub. Before it is shown, it removes:
+**Share this profile** (in the **Profile options** menu) turns the current profile into one line of text you can paste on Discord or GitHub. Before it is shown, it removes:
 
 - your character's name, your server's name and your group members' names;
 - folder paths.

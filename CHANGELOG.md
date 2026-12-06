@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0
+
+A simpler window. Nothing was removed, and saved and shared profiles work as before.
+
+- Three tabs instead of five: **Farm**, **Abilities** and **Privacy**.
+- **Farm** holds Start here and Dry run (Stop, Burn now and Move the start point here while running), what SwarmFarm is doing, and the settings most players change: Mobs to gather, How far to look, Look for mobs, Fight the pack, and the grab clicky picked from the items you carry. Everything else is folded into sections below it: more pulling settings, gathering, resting and looting, safety, bandolier sets, notes, and this session's numbers.
+- **Abilities** (was Kill Rotation) holds the buffs too. Each ability shows when it fires and how many mobs it needs; health, mana, endurance, wait and gem are folded under **More conditions**.
+- **Profile options** menu next to the profile picker: new, copy, rename, share, import, add the sample, delete (which asks first).
+- **Getting started** steps on the Farm tab while a profile has no abilities, with a button to use the DDD-Swarm sample.
+- Why SwarmFarm did not start (not in the game, the server switched it off, no navigation map in the zone ...) now shows next to the Start button, not only in chat.
+- Plain words: "Pulling", "Burning", "Resting" instead of PULL_SWEEP and the like; "Before the fight" and "During the fight" instead of Pre-burn and Burn.
+
 ## 0.2.0
 
 - Grab clicky: pick an item that hits mobs (every mob around you, around a target, or one mob; read from the item) under Pull. While pulling, SwarmFarm fires it the moment a mob not yet on you is in range, without waiting for it to notice you, keeps walking to the next mob while it recharges, and holds while a named mob, someone's pet, a mob on the ignore list or outside the level band would be hit, or another player is near. Mobs already on you never count either way. Picking one sets gathering to where you stand and the search to anywhere near you.
